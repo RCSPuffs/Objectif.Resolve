@@ -1,5 +1,56 @@
 # Changelog
 
+## v0.9.13 — The tool download you can actually see
+
+The ExifTool/FFmpeg first-run download reported nothing to the cmd window
+and its console lines were invisible unless a pipeline job happened to be
+polling — so on machines where the download failed, it failed silently and
+the tools simply never appeared. This release makes the whole bootstrap
+loud, visible, and retryable, and closes out the pre-1.0 wording pass.
+
+### Tool downloads: visible everywhere, resilient, retryable
+- **Every log line now also prints to the cmd window** (stdout is
+  reconfigured to UTF-8 on launch so the ✓/⚠/⬇ symbols can't crash a
+  legacy-codepage console). The window shows a startup banner, the tool
+  check, and every download step as it happens.
+- **The in-page console shows the download live.** Bootstrap state rides on
+  `/api/status`; the page keeps polling while a download is active (it used
+  to stop the moment no *pipeline job* was running), and if a download is
+  in flight when the page opens, the console opens itself.
+- **The header pills are now live**: green = ready (tooltip shows the path),
+  amber + pulsing = downloading with a live percentage, red = missing or
+  failed (tooltip shows the exact error). A red pill is a button — click it
+  to retry the download. Same pills on the Help page, plus a
+  **⬇ Download missing tools now** button in the install section that also
+  re-checks manually dropped exes without a restart.
+- **Downloads are hardened**: a fallback mirror per tool (ExifTool:
+  SourceForge → direct downloads host · FFmpeg: gyan.dev → BtbN GitHub
+  builds), two attempts per mirror, a browser-acceptable User-Agent, and a
+  verified-TLS-first policy that recovers from broken Windows certificate
+  stores (with a clear warning when verification had to be skipped —
+  the connection itself stays encrypted).
+- New `POST /api/tools/install` re-runs the check/download on demand;
+  `/api/tools/status` now reports per-tool state, progress %, path, and
+  the last error. Concurrent download passes are prevented.
+
+### Local-only hardening
+- Requests are rejected unless the Host header is actually
+  `127.0.0.1`/`localhost` (blocks DNS-rebinding tricks) and unless
+  browser-flagged cross-site requests are same-origin (blocks malicious
+  web pages poking the local API). Normal use is unaffected.
+
+### Wording & docs (final pre-1.0 pass)
+- README: first-run section rewritten around the visible installer; new
+  **Privacy & local-only by design** section; stale "database next to
+  app.py" note corrected to `projects/<name>/`.
+- Help → *Installing ExifTool & FFmpeg*: live pills, the download/re-check
+  button, and mirror/retry behavior documented; manual route clarified
+  (no restart needed).
+- Tool-pill styles moved from per-page inline CSS to the shared stylesheet;
+  both pages now share one `tools.js`.
+- `tools/` added to `.gitignore`; license attribution updated to the
+  current project name.
+
 ## v0.9.10 — Interface polish & the Help / Guide build
 
 The last planned pass before v1.0: the interface says less, a new in-app

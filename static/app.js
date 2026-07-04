@@ -531,6 +531,8 @@ function pollStatus() {
     updatePhases(data);
     handleProgress(data);
     updateReviewCards(data.review);
+    if (typeof renderToolPills === "function") renderToolPills(data.tools);
+    if (data.tools && data.tools.active) return;   // keep polling downloads
     if (!data.running) {
       clearInterval(pollTimer);
       pollTimer = null;
@@ -789,10 +791,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     updatePhases(data);
     updateBanner(data);
     window.__jobRunning = data.running;
+    if (typeof renderToolPills === "function") renderToolPills(data.tools);
     if (data.running) {
       lastSeenPhase = data.phase;
       handleProgress(data);
       pollStatus();
+    } else if (data.tools && data.tools.active) {
+      showConsoleAndPoll();                  // watch the tool download live
+      loadPanels();
     } else {
       loadPanels();
     }

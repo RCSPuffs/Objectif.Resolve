@@ -1,6 +1,6 @@
 # Objectif.Resolve
 
-**v0.9.10** · Resolve decades of scattered, copied, and duplicated photos into
+**v0.9.13** · Resolve decades of scattered, copied, and duplicated photos into
 one organized directory structure. A local, browser-based tool — nothing
 leaves your machine, and originals are never modified or deleted.
 
@@ -50,16 +50,26 @@ uploaded anywhere.
 depends on two standalone programs that aren't Python packages — **ExifTool**
 (reads embedded photo/video dates; required for good results in the
 date-resolution step) and **FFmpeg** (optional; video thumbnails). On first
-launch the app checks for both and automatically downloads the official
-builds into a local `tools\` folder next to `app.py` (~90 MB total, one
-time, progress shown in the console). Nothing is installed system-wide, no
-admin rights are needed, and deleting `tools\` removes them completely.
+launch the app checks for both and downloads the official builds into a
+local `tools\` folder next to `app.py` (~115 MB total, one time). Nothing is
+installed system-wide, no admin rights are needed, and deleting `tools\`
+removes them completely.
 
-If the auto-download fails (offline / firewall), the app still runs — the
-in-app **Help & guide** page (`? Help & guide` button at the top, section
-*"Installing ExifTool & FFmpeg"*) has simple manual instructions: drop
-`exiftool.exe` and `ffmpeg.exe` into the `tools\` folder and restart. On
-macOS/Linux use your package manager (`brew install exiftool ffmpeg` /
+You can watch it happen: every step — connecting, download progress,
+success, or the exact error — streams to the in-page console (which opens
+automatically), the cmd window, and the two status pills in the page header
+(ExifTool / FFmpeg: green = ready, amber = downloading with a live %,
+red = missing or failed). Each download has a fallback mirror and automatic
+retries, and if a machine's TLS certificate store is broken (a stock-Windows
+Python quirk) the download recovers and says so in the log. The app is fully
+usable while downloads run.
+
+If a download fails anyway (offline / firewall), the app still runs — click
+a red pill (or **⬇ Download missing tools now** in Help → *Installing
+ExifTool & FFmpeg*) to retry, or follow the manual route in that same Help
+section: drop `exiftool.exe` and `ffmpeg.exe` into `tools\` and press the
+button to re-check, no restart needed. On macOS/Linux use your package
+manager (`brew install exiftool ffmpeg` /
 `sudo apt install libimage-exiftool-perl ffmpeg`).
 
 Without ExifTool, date resolution falls back to filename-parsing and
@@ -277,6 +287,19 @@ and the live console to see it working.
   whether it was copied or skipped. **Review that manifest before you ever
   consider removing originals.**
 
+## Privacy & local-only by design
+
+- The server binds to `127.0.0.1` only — it is never reachable from other
+  machines on your network, and requests that don't come from your own
+  browser on this machine (spoofed Host headers, cross-site requests from
+  other websites) are rejected outright.
+- Nothing is uploaded anywhere. The only network activity the app ever
+  initiates is the one-time ExifTool/FFmpeg download on Windows, from their
+  official sources, fully narrated in the console.
+- Everything it learns about your library — paths, dates, hashes, thumbnails,
+  logs — stays in the local `projects/` folder. Delete a project (or the
+  whole folder) and that data is gone.
+
 ## Notes on correctness & scale
 
 - **Exact duplicates are decided by content, not size.** Size is only a
@@ -291,8 +314,8 @@ and the live console to see it working.
   Perceptual hashes are stored in the database, so this step resumes rather
   than recomputing if interrupted.
 - The pipeline is resumable throughout — it's all backed by a SQLite
-  database (`organizer.db`, next to `app.py`). Close it or crash mid-run,
-  restart, and re-run the current step.
+  database (`organizer.db`, under `projects/<name>/` next to `app.py`).
+  Close it or crash mid-run, restart, and re-run the current step.
 - Near-duplicate sensitivity is selectable (strict / balanced / loose;
   balanced by default). Every file in a group is **kept by default** —
   nothing is skipped from the sorted output unless you uncheck it in the

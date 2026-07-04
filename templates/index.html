@@ -16,22 +16,6 @@
   @media (min-width: 1521px) {
     .sheet { max-width: min(1600px, calc(100vw - 560px)); }
   }
-  /* tool-status pills */
-  .tool-pills { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: middle; }
-  .tool-pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    font-family: var(--mono, monospace); font-size: 10.5px; font-weight: 500;
-    padding: 2px 9px 2px 8px; border-radius: 9999px; cursor: default;
-    border: 1px solid var(--panel-line); background: var(--input-bg);
-    color: var(--text-dim); line-height: 1.5; letter-spacing: 0.3px;
-    transition: border-color .3s, color .3s;
-  }
-  .pill-dot { font-size: 9px; }
-  .tool-pill.loading .pill-dot { color: var(--text-dim); }
-  .tool-pill.ok { border-color: var(--green); color: var(--green); }
-  .tool-pill.ok .pill-dot { color: var(--green); }
-  .tool-pill.missing { border-color: var(--red); color: var(--red); }
-  .tool-pill.missing .pill-dot { color: var(--red); }
 </style>
 </head>
 <body>
@@ -362,27 +346,6 @@
   </main>
 </div>
 <script src="/static/app.js"></script>
-<script>
-fetch("/api/tools/status").then(r=>r.json()).then(d=>{
-  for(const [name,info] of Object.entries(d)){
-    const el=document.getElementById("pill-"+name);
-    if(!el)continue;
-    el.classList.remove("loading");
-    if(info.found){
-      el.classList.add("ok");
-      el.title=name+" detected — "+info.path;
-    }else{
-      el.classList.add("missing");
-      el.title=name+" not found on PATH — see Help → Installing ExifTool & FFmpeg";
-    }
-  }
-}).catch(()=>{
-  document.querySelectorAll(".tool-pill.loading").forEach(el=>{
-    el.classList.remove("loading");
-    el.classList.add("missing");
-    el.title="Could not check tool status";
-  });
-});
-</script>
+<script src="/static/tools.js"></script>
 </body>
 </html>

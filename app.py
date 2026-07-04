@@ -35,15 +35,39 @@ from logic.metadata import resolve_dates
 from logic.copier import run_copy
 from logic.thumbs import (build_thumbnails, cache_info, thumb_path,
                           THUMB_SIZES)
-from logic.tools_bootstrap import ensure_tools, add_tools_to_path
+from logic import tools_bootstrap
+from logic.tools_bootstrap import add_tools_to_path, start_install
 
-VERSION = "0.9.12"
+VERSION = "0.9.13"
+
+# Windows consoles often default to a legacy codepage that can't print the
+# ✓/⚠/⬇ characters used in the log — reconfigure stdout/stderr so a log line
+# can never crash on an emoji (unprintable characters degrade to '?').
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
 
 APP_DIR = Path(__file__).parent
 PROJECTS_DIR = APP_DIR / "projects"
 DEFAULT_PROJECT = "Default"
 
 app = Flask(__name__)
+
+
+@app.before_request
+def _local_only_guard():
+    """The server binds to 127.0.0.1, but a malicious web page in the same
+    browser can still fire requests at localhost (DNS rebinding / cross-site
+    POSTs). Two cheap checks close that off: the Host header must actually be
+    this app, and browser-flagged cross-site requests are rejected."""
+    host = (request.host or "").split(":")[0].lower()
+    if host not in ("127.0.0.1", "localhost", "[::1]", "::1"):
+        abort(403)
+    sec = request.headers.get("Sec-Fetch-Site")
+    if sec and sec not in ("same-origin", "none"):
+        abort(403)
 
 
 # --- projects (separate databases for separate photo batches) ---------------
@@ -146,6 +170,7 @@ _cancel_event = threading.Event()
 def _log(msg: str):
     line = f"[{time.strftime('%H:%M:%S')}] {msg}"
     _job_log.append(line)
+    print(line, flush=True)     # cmd window mirror
     try:
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(line + "\n")
@@ -597,11 +622,27 @@ def api_log_download():
 
 @app.route("/api/tools/status")
 def api_tools_status():
-    """Report whether exiftool and ffmpeg are visible on PATH."""
-    def _info(exe):
+    """Live per-tool state: on PATH, downloading (with %), installed, or
+    failed (with the error) — plus whether auto-install is available here."""
+    st = tools_bootstrap.status()
+    # A PATH check is authoritative over any stale bootstrap state.
+    for exe in ("exiftool", "ffmpeg"):
         path = shutil.which(exe)
-        return {"found": path is not None, "path": path or ""}
-    return jsonify({"exiftool": _info("exiftool"), "ffmpeg": _info("ffmpeg")})
+        if path and st[exe]["state"] not in ("downloading",):
+            st[exe].update(state=st[exe]["state"]
+                           if st[exe]["state"] == "installed" else "found",
+                           path=path)
+    return jsonify(st)
+
+
+@app.route("/api/tools/install", methods=["POST"])
+def api_tools_install():
+    """Re-run the tool download (the pills' Retry action). No-op with a 409
+    if a download pass is already in flight."""
+    if not start_install(APP_DIR, _log):
+        return jsonify({"error": "A tool download is already running."}), 409
+    _log("⟳ Tool download requested from the interface…")
+    return jsonify({"ok": True})
 
 
 # --- resetting pipeline steps -------------------------------------------------
@@ -790,6 +831,7 @@ def api_status():
         "phases": _phases_info(),
         "auto_pending": _auto_pending(),
         "log": list(_job_log),
+        "tools": tools_bootstrap.status(),
         "version": VERSION,
         "project": CURRENT_PROJECT,
     })
@@ -1481,8 +1523,9 @@ if __name__ == "__main__":
     # Make tools/ (exiftool, ffmpeg) visible immediately, then fetch anything
     # missing in the background — first-run installs need zero command line.
     add_tools_to_path(APP_DIR)
-    threading.Thread(target=ensure_tools, args=(APP_DIR, _log),
-                     daemon=True).start()
+    _log(f"Objectif.Resolve v{VERSION} — http://127.0.0.1:5151 (local only)")
+    _log("Checking helper tools (ExifTool / FFmpeg)…")
+    start_install(APP_DIR, _log)
     url = "http://127.0.0.1:5151"
     threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     app.run(host="127.0.0.1", port=5151, debug=False)

@@ -10,3 +10,5 @@ Thumbnails/
 *.zip
 .venv/
 venv/
+# auto-downloaded helper binaries (exiftool, ffmpeg) — ~115 MB, never commit
+tools/

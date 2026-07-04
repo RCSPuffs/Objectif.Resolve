@@ -67,23 +67,6 @@
     line-height: 1.6; color: var(--text-dim);
   }
   .callout.warn { border-left-color: var(--amber); }
-  /* tool-status pills */
-  .tool-pills { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: middle; }
-  .tool-pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    font-family: var(--mono, monospace); font-size: 10.5px; font-weight: 500;
-    padding: 2px 9px 2px 8px; border-radius: 9999px; cursor: default;
-    border: 1px solid var(--panel-line); background: var(--input-bg);
-    color: var(--text-dim); line-height: 1.5; letter-spacing: 0.3px;
-    transition: border-color .3s, color .3s;
-  }
-  .pill-dot { font-size: 9px; }
-  .tool-pill.loading .pill-dot { color: var(--text-dim); }
-  .tool-pill.ok { border-color: var(--green); color: var(--green); }
-  .tool-pill.ok .pill-dot { color: var(--green); }
-  .tool-pill.missing { border-color: var(--red); color: var(--red); }
-  .tool-pill.missing .pill-dot { color: var(--red); }
-
   @media (max-width: 900px) {
     .help-layout { flex-direction: column; }
     .help-toc { position: static; flex: none; width: 100%; max-height: none; }
@@ -186,11 +169,20 @@
           <code>python app.py</code>, the app checks for both tools and
           automatically downloads the official builds into a local
           <code>tools\</code> folder next to <code>app.py</code> (ExifTool from
-          SourceForge, FFmpeg from gyan.dev — about 115&nbsp;MB total, one time).
-          Nothing is installed system-wide, no admin rights are needed, and
-          deleting the <code>tools\</code> folder removes them completely. The
-          console shows download progress; the app is fully usable while it runs.
+          SourceForge, FFmpeg from gyan.dev — about 115&nbsp;MB total, one time,
+          with a fallback mirror for each). Nothing is installed system-wide, no
+          admin rights are needed, and deleting <code>tools\</code> removes them
+          completely. Every step — connection, progress %, success or the exact
+          error — streams to the in-page console <i>and</i> the cmd window, and
+          the header pills show it live. The app is fully usable while it runs.
         </div>
+        <p>
+          <button class="btn btn-small" onclick="installTools()"
+                  title="Re-check both tools and download whatever is missing into tools\">
+            ⬇ Download missing tools now</button>
+          <span class="dim">— also available by clicking a red pill above or in
+          the header. Safe to press anytime; already-installed tools are skipped.</span>
+        </p>
         <h3>If the auto-download fails (offline / firewall) — manual install</h3>
         <p><b>ExifTool (Windows):</b></p>
         <ul>
@@ -205,6 +197,8 @@
         <p><b>FFmpeg (Windows):</b> download the “release essentials” zip from
         <code>https://www.gyan.dev/ffmpeg/builds/</code>, extract, and copy
         <code>bin\ffmpeg.exe</code> into the same <code>tools\</code> folder.</p>
+        <p>After dropping the files in, press <b>⬇ Download missing tools
+        now</b> above — it re-checks and picks them up without a restart.</p>
         <p><b>macOS:</b> <code>brew install exiftool ffmpeg</code> ·
         <b>Debian/Ubuntu:</b> <code>sudo apt install libimage-exiftool-perl ffmpeg</code></p>
         <p>Without ExifTool the app still runs — date resolution just falls back
@@ -524,27 +518,6 @@
     </main>
   </div>
 </div>
-<script>
-fetch("/api/tools/status").then(r=>r.json()).then(d=>{
-  for(const [name,info] of Object.entries(d)){
-    const el=document.getElementById("pill-"+name);
-    if(!el)continue;
-    el.classList.remove("loading");
-    if(info.found){
-      el.classList.add("ok");
-      el.title=name+" detected — "+info.path;
-    }else{
-      el.classList.add("missing");
-      el.title=name+" not found on PATH — see install instructions below";
-    }
-  }
-}).catch(()=>{
-  document.querySelectorAll(".tool-pill.loading").forEach(el=>{
-    el.classList.remove("loading");
-    el.classList.add("missing");
-    el.title="Could not check tool status";
-  });
-});
-</script>
+<script src="/static/tools.js"></script>
 </body>
 </html>
