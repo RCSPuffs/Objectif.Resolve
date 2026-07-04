@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Help &amp; Guide — Objectif.Resolve</title>
+<script>try{var t=localStorage.getItem("pcf-theme");if(t&&t!=="blueprint")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .sheet { max-width: 1100px; }
+  .help-layout { display: flex; gap: 28px; align-items: flex-start; }
+  .help-toc {
+    position: sticky; top: 24px; flex: 0 0 230px;
+    background: var(--panel); border: 1px solid var(--panel-line);
+    border-top: 2px solid var(--blue); border-radius: 4px;
+    padding: 12px 14px; font-size: 12px;
+    max-height: calc(100vh - 48px); overflow-y: auto;
+  }
+  .help-toc h3 {
+    margin: 0 0 8px; font-family: var(--display); font-size: 12px;
+    letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim);
+  }
+  .help-toc a {
+    display: block; color: var(--text-dim); text-decoration: none;
+    padding: 3px 6px; border-radius: 3px; border-left: 2px solid transparent;
+  }
+  .help-toc a:hover { color: var(--blue-bright); background: var(--input-bg); }
+  .help-toc a.toc-step { padding-left: 14px; }
+  .help-toc .toc-gap { height: 8px; }
+  .help-main { flex: 1; min-width: 0; }
+  .help-section {
+    background: var(--panel); border: 1px solid var(--panel-line);
+    border-left: 3px solid var(--blue); border-radius: 4px;
+    padding: 18px 24px; margin-bottom: 16px;
+    scroll-margin-top: 20px;
+  }
+  .help-section:target { border-left-color: var(--amber); }
+  .help-section:target h2 { color: var(--amber); }
+  .help-section h2 {
+    font-family: var(--display); font-size: 16px; margin: 0 0 10px;
+    color: var(--blue-bright);
+  }
+  .help-section h3 {
+    font-family: var(--display); font-size: 13px; margin: 16px 0 6px;
+    color: var(--text);
+  }
+  .help-section p, .help-section li {
+    font-size: 12.5px; line-height: 1.65; color: var(--text-dim);
+  }
+  .help-section p { margin: 0 0 10px; }
+  .help-section ul { margin: 4px 0 12px; padding-left: 20px; }
+  .help-section li { margin: 3px 0; }
+  .help-section b { color: var(--text); }
+  .help-section code {
+    color: var(--blue-bright); background: rgba(126,200,255,0.08);
+    padding: 1px 5px; border-radius: 3px;
+  }
+  .help-section .kbd {
+    border: 1px solid var(--panel-line); border-bottom-width: 2px;
+    border-radius: 3px; padding: 0 5px; font-size: 11px; color: var(--text);
+    background: var(--input-bg);
+  }
+  .callout {
+    border: 1px solid var(--panel-line); border-left: 3px solid var(--green);
+    border-radius: 4px; background: var(--input-bg);
+    padding: 10px 14px; margin: 10px 0 12px; font-size: 12.5px;
+    line-height: 1.6; color: var(--text-dim);
+  }
+  .callout.warn { border-left-color: var(--amber); }
+  /* tool-status pills */
+  .tool-pills { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: middle; }
+  .tool-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: var(--mono, monospace); font-size: 10.5px; font-weight: 500;
+    padding: 2px 9px 2px 8px; border-radius: 9999px; cursor: default;
+    border: 1px solid var(--panel-line); background: var(--input-bg);
+    color: var(--text-dim); line-height: 1.5; letter-spacing: 0.3px;
+    transition: border-color .3s, color .3s;
+  }
+  .pill-dot { font-size: 9px; }
+  .tool-pill.loading .pill-dot { color: var(--text-dim); }
+  .tool-pill.ok { border-color: var(--green); color: var(--green); }
+  .tool-pill.ok .pill-dot { color: var(--green); }
+  .tool-pill.missing { border-color: var(--red); color: var(--red); }
+  .tool-pill.missing .pill-dot { color: var(--red); }
+
+  @media (max-width: 900px) {
+    .help-layout { flex-direction: column; }
+    .help-toc { position: static; flex: none; width: 100%; max-height: none; }
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="masthead-left">
+      <span class="crosshair">✛</span>
+      <div>
+        <h1>HELP &amp; GUIDE<span class="version-tag">v{{ version }}</span></h1>
+        <p class="subtitle">Everything the main interface only summarizes — section by section</p>
+      </div>
+    </div>
+    <div class="masthead-right">
+      <a class="btn" href="/">← Back to pipeline</a>
+    </div>
+  </header>
+
+  <div class="help-layout">
+
+    <nav class="help-toc">
+      <h3>Contents</h3>
+      <a href="#quickstart">Quick start</a>
+      <a href="#safety">How your originals are protected</a>
+      <a href="#install-tools">Installing ExifTool &amp; FFmpeg</a>
+      <div class="toc-gap"></div>
+      <a href="#projects">Projects &amp; snapshots</a>
+      <a href="#workers">Worker threads &amp; speed</a>
+      <a href="#autorun">Auto Run</a>
+      <div class="toc-gap"></div>
+      <a class="toc-step" href="#step1">01 · Source directories</a>
+      <a class="toc-step" href="#step2">02 · Exact duplicates</a>
+      <a class="toc-step" href="#step3">03 · Resolve dates</a>
+      <a class="toc-step" href="#step4">04 · Near-duplicate scan</a>
+      <a class="toc-step" href="#step5">05 · Review</a>
+      <a class="toc-step" href="#step6">06 · Verification tree</a>
+      <a class="toc-step" href="#step7">07 · Copy</a>
+      <div class="toc-gap"></div>
+      <a href="#reset">Resetting a step</a>
+      <a href="#console">Console &amp; full log</a>
+      <a href="#starting-over">Starting over</a>
+      <a href="#themes">Themes</a>
+    </nav>
+
+    <main class="help-main">
+
+      <section class="help-section" id="quickstart">
+        <h2>Quick start</h2>
+        <p>Work top to bottom on the main page. Add your source folders (Step 1),
+        press <b>⚡ Auto Run</b> to index, dedupe, resolve dates, and scan for
+        near-duplicates in one go, then walk through <b>Review</b> (Step 5),
+        optionally sanity-check the <b>Verification tree</b> (Step 6), and finish
+        with <b>Copy</b> (Step 7).</p>
+        <p>Everything runs locally — nothing is uploaded anywhere. Every phase is
+        resumable: stop any time (Stop button, or just close the app) and re-run
+        the step to continue where it left off.</p>
+      </section>
+
+      <section class="help-section" id="safety">
+        <h2>How your originals are protected</h2>
+        <ul>
+          <li><b>Nothing is ever moved or deleted.</b> Every original stays exactly
+            where it is. The tool only reads from your source folders and
+            <i>copies</i> into the output folder you choose. The worst case is a
+            file not making it into the sorted output — the original is still on
+            disk to recover.</li>
+          <li>“Duplicates” are only <b>flagged</b> in the tracking database so they
+            aren't re-copied; the files themselves are untouched.</li>
+          <li>Every copy run writes a <code>manifest_*.csv</code> into the output
+            folder: source path, destination, resolved date, date source, and
+            whether it was copied or skipped. <b>Review that manifest before you
+            ever consider removing originals.</b></li>
+          <li>Resets, project deletes, and Verify-tree edits only ever touch the
+            tracking database — never files on disk.</li>
+        </ul>
+      </section>
+
+      <section class="help-section" id="install-tools">
+        <h2>Installing ExifTool &amp; FFmpeg
+          <span class="tool-pills">
+            <span class="tool-pill loading" id="pill-exiftool" title="Checking…">ExifTool <span class="pill-dot">●</span></span>
+            <span class="tool-pill loading" id="pill-ffmpeg"   title="Checking…">FFmpeg <span class="pill-dot">●</span></span>
+          </span>
+        </h2>
+        <p>Two helper programs aren't Python packages, so they can't come in
+        through <code>requirements.txt</code>:</p>
+        <ul>
+          <li><b>ExifTool</b> — required for the best results in
+            <a href="#step3">Resolve dates</a> (reads embedded EXIF / video
+            metadata) and for date-stamping copies in <a href="#step7">Copy</a>.</li>
+          <li><b>FFmpeg</b> — optional; only used to grab video thumbnails in the
+            <a href="#step6">Verification tree</a>.</li>
+        </ul>
+        <div class="callout">
+          <b>On Windows there is nothing to do.</b> The first time you run
+          <code>python app.py</code>, the app checks for both tools and
+          automatically downloads the official builds into a local
+          <code>tools\</code> folder next to <code>app.py</code> (ExifTool from
+          SourceForge, FFmpeg from gyan.dev — about 115&nbsp;MB total, one time).
+          Nothing is installed system-wide, no admin rights are needed, and
+          deleting the <code>tools\</code> folder removes them completely. The
+          console shows download progress; the app is fully usable while it runs.
+        </div>
+        <h3>If the auto-download fails (offline / firewall) — manual install</h3>
+        <p><b>ExifTool (Windows):</b></p>
+        <ul>
+          <li>Download the <b>Windows Executable</b> (64-bit zip) from
+            <code>https://exiftool.org</code> (links to SourceForge)</li>
+          <li>Extract it, and rename <code>exiftool(-k).exe</code> to
+            <code>exiftool.exe</code></li>
+          <li>Put <code>exiftool.exe</code> (and its <code>exiftool_files</code>
+            folder) into this app's <code>tools\</code> folder — that's it, no
+            PATH editing needed. Anywhere on your PATH also works.</li>
+        </ul>
+        <p><b>FFmpeg (Windows):</b> download the “release essentials” zip from
+        <code>https://www.gyan.dev/ffmpeg/builds/</code>, extract, and copy
+        <code>bin\ffmpeg.exe</code> into the same <code>tools\</code> folder.</p>
+        <p><b>macOS:</b> <code>brew install exiftool ffmpeg</code> ·
+        <b>Debian/Ubuntu:</b> <code>sudo apt install libimage-exiftool-perl ffmpeg</code></p>
+        <p>Without ExifTool the app still runs — date resolution just falls back
+        to filename parsing and filesystem dates for everything, which pushes far
+        more files into the review step. Without FFmpeg, only video thumbnails
+        are skipped.</p>
+      </section>
+
+      <section class="help-section" id="projects">
+        <h2>Projects &amp; snapshots</h2>
+        <p>The <b>📁 Project</b> picker at the top of the page keeps entirely
+        separate runs — different photo batches, different sources, whatever
+        grouping makes sense to you. Each project has its own index, review
+        decisions, settings, thumbnails, and console log, stored under
+        <code>projects/&lt;name&gt;/</code> next to <code>app.py</code>.</p>
+        <ul>
+          <li><b>+ New project</b> starts a clean slate; your other projects (and
+            their databases) stay put — switch back anytime from the picker.</li>
+          <li><b>Delete</b> (the 🗑 next to a project in the picker) removes only
+            that project's <i>tracking</i> database, thumbnails, and log. It never
+            touches source photos or anything already copied to an output folder —
+            neither ever lives inside <code>projects/</code>. The currently open
+            project can't be deleted; switch away first.</li>
+          <li><b>💾 Save DB snapshot</b> copies the current project's database —
+            checkpointed first, so it's always consistent — to a folder of your
+            choice (defaults to the Copy step's output folder). A good restore
+            point after a copy run, or before trying something you might undo.</li>
+          <li><b>Import DB snapshot…</b> restores a saved snapshot (or any
+            <code>organizer.db</code>) as a <i>new</i> project, without disturbing
+            whatever's currently open.</li>
+          <li>Upgrading from before v0.9.9.1: your existing
+            <code>organizer.db</code> and <code>Thumbnails/</code> are moved into
+            <code>projects/Default/</code> automatically on first launch.</li>
+        </ul>
+      </section>
+
+      <section class="help-section" id="workers">
+        <h2>Worker threads &amp; speed</h2>
+        <p>Hashing and metadata reading are limited by your <b>disk</b>, not the
+        CPU or GPU — low CPU usage during Step 2 is expected, and a graphics card
+        can't help here.</p>
+        <ul>
+          <li>On a single internal <b>SSD/NVMe</b>, 8–16 threads is good.</li>
+          <li>On a single <b>spinning, USB, or network drive</b> (e.g. a mapped
+            <code>Z:</code> drive), <b>fewer is usually faster</b> — try 2–4. Many
+            threads seeking at once thrash the disk head.</li>
+          <li>The quick-scan hashes only the <b>first 256&nbsp;KB of each file,
+            read sequentially</b> — no seeking to the ends of large files. Only
+            files matching on size <i>and</i> that head chunk get fully hashed.</li>
+          <li>If your originals live on a slow external or network drive, the
+            single biggest speed-up is copying them to a local SSD first and
+            pointing the tool at that.</li>
+        </ul>
+        <div class="callout warn">The <b>“unique” counter stays flat while a hash
+        tier runs</b> and jumps when the tier finishes — that's normal, not a
+        freeze. The progress bar and live console show it working.</div>
+      </section>
+
+      <section class="help-section" id="autorun">
+        <h2>Auto Run</h2>
+        <p><b>⚡ Auto Run</b> chains steps 1–4 — indexing, exact dedupe, date
+        resolution, and the near-duplicate scan — back to back using your saved
+        settings (worker threads, video size cap, match sensitivity). It
+        deliberately <b>stops before Copy</b>, so you always get a chance to
+        review dates and near-duplicate groups before anything is written.</p>
+        <p>Stopping an auto run is always safe: progress is saved, and a
+        <b>Resume</b> button appears where you left off.</p>
+      </section>
+
+      <section class="help-section" id="step1">
+        <h2>01 · Source directories</h2>
+        <p>Paste every folder that contains photos or videos anywhere inside it,
+        one per line — subfolders are scanned automatically, and nothing outside
+        these paths is ever touched. Click <b>Add directories</b>, then
+        <b>Run indexing</b>.</p>
+        <h3>Ignored file types</h3>
+        <p>After indexing, alongside the indexed-by-type counts, an <b>Ignored
+        file types</b> panel shows a census of every non-media file the scan
+        walked past — <code>.json</code> sidecars, documents, archives, system
+        junk — so you can confirm the scan really saw your whole library. Google
+        Takeout <code>.json</code> sidecars land here on purpose: they aren't
+        media, but their capture dates are still used in
+        <a href="#step3">Step 3</a>.</p>
+      </section>
+
+      <section class="help-section" id="step2">
+        <h2>02 · Find exact duplicates</h2>
+        <p>Compares file <b>content</b>, not names or sizes alone: size is a fast
+        pre-filter, files sharing a size get a 256&nbsp;KB head-hash, and files
+        that still collide get a full SHA-256. Only a full-content match is ever
+        called a duplicate — two different files that happen to share a size are
+        both kept. <b>Nothing is deleted or moved</b> — redundant copies are just
+        flagged so they aren't re-copied.</p>
+        <p>Exact-dedup is resumable: every hash is saved as it's computed, so a
+        stopped or crashed run picks up where it left off.</p>
+        <h3>Large videos — skipping the slow full-hash</h3>
+        <p>Confirming two multi-GB videos are byte-identical means reading both in
+        full — the slowest part of a big run. The <b>“Skip full-hashing videos
+        larger than X GB”</b> setting (0 = hash everything) caps that:</p>
+        <ul>
+          <li>Every video still gets the instant head-hash, so a <b>unique</b>
+            large video is still recognized and sorted into its normal date
+            folder — no waiting.</li>
+          <li>Only large videos that <i>look like</i> duplicates (matching size +
+            first 256&nbsp;KB) skip the full read. Rather than auto-deduping
+            something unconfirmed, <b>every copy is kept</b> and parked in
+            <code>Videos/Unsorted_Large/</code> for manual review, disambiguated
+            as <code>NAME-1.mp4</code>, <code>NAME-2.mp4</code>… (likely, but not
+            proven, identical).</li>
+          <li>The cap can be changed between runs and takes effect on resume — you
+            can finish a stalled run by capping the giant videos without redoing
+            the rest.</li>
+        </ul>
+      </section>
+
+      <section class="help-section" id="step3">
+        <h2>03 · Resolve dates</h2>
+        <p>Resolves each file's date from the highest-confidence source available,
+        in this order:</p>
+        <ul>
+          <li><b>Embedded metadata</b> — EXIF for photos, container metadata for
+            video (requires <a href="#install-tools">ExifTool</a>)</li>
+          <li><b>Google Takeout <code>.json</code> sidecar</b> capture time</li>
+          <li><b>A date pattern in the filename</b> (e.g. <code>IMG_20180304</code>)</li>
+          <li><b>Filesystem modified date</b> — lowest confidence, last resort</li>
+        </ul>
+        <p>Every file is tagged with its source and a confidence level; low and
+        medium confidence files go to <a href="#step5">Review</a>. While it runs,
+        the Photos/Videos side panels fill in live by year and month, and
+        <b>Show breakdown by year / month</b> gives a histogram afterward.</p>
+      </section>
+
+      <section class="help-section" id="step4">
+        <h2>04 · Near-duplicate scan</h2>
+        <p>A perceptual comparison across your <b>entire library</b> — not
+        bucketed by date, folder, or name — using perceptual hashing plus a
+        BK-tree neighbour search. That's what lets a Google re-export, a filtered
+        copy, and the phone original group together even when their dates and
+        names all disagree. Perceptual hashes are stored, so the step resumes
+        instead of recomputing if interrupted.</p>
+        <ul>
+          <li><b>Sensitivity</b> is selectable: strict / balanced (default) /
+            loose. Loose catches more but risks false groups.</li>
+          <li>Every member of a group is <b>kept by default</b> — nothing is
+            skipped from the sorted output unless you uncheck it in review.</li>
+          <li>While it runs, the Photos panel shows a live <b>hashed</b> column.</li>
+          <li>Video near-duplicate detection isn't included — true perceptual
+            video matching is a much bigger undertaking. Exact-duplicate video
+            detection (Step 2) works fully.</li>
+        </ul>
+      </section>
+
+      <section class="help-section" id="step5">
+        <h2>05 · Review</h2>
+        <p>Two separate jobs, two separate screens. Progress saves instantly on
+        every click — leave and come back any time; the counters on the main page
+        always show how far you've gotten.</p>
+        <h3>Uncertain dates</h3>
+        <ul>
+          <li><b>Medium</b> dates were guessed from the filename; <b>low</b> fell
+            back to the filesystem date.</li>
+          <li>Don't click 10,000 times: <b>click a row, shift-click another</b> to
+            select the whole range, then <b>Accept proposed dates</b>. Selection
+            works on checkboxes or anywhere on a row.</li>
+          <li>Rows are ordered filename-guesses first, then filesystem fallbacks,
+            so shift-click ranges stay homogeneous.</li>
+        </ul>
+        <h3>Near-duplicate groups</h3>
+        <ul>
+          <li>Groups are sorted <b>smallest first</b>; within a group the
+            <b>biggest file is on the left</b>. Each thumbnail shows its file size
+            so you can spot the best copy.</li>
+          <li>Every file starts as <i>keep</i> — uncheck the ones you don't want
+            copied.</li>
+          <li>A group shows <b>✓ decided</b> only after you act on it (any keep
+            button, any checkbox, or <b>✓ Mark decided</b>). Use decided marks as
+            a bookmark: do a chunk, mark it, then <i>hide decided groups</i> to
+            pick up where you left off.</li>
+          <li>Select many groups with click / shift-click on headers, or type a
+            #range into the bulk bar.</li>
+        </ul>
+      </section>
+
+      <section class="help-section" id="step6">
+        <h2>06 · Verification tree</h2>
+        <p>The paranoia check before anything is written. One <b>family</b> per
+        keeper (or near-dup group): the file(s) that will be copied with their
+        exact destination path, and <b>every original that rolls up to them</b> —
+        the keeper in its source folder, skipped near-duplicates, and every
+        byte-identical exact copy, with thumbnails, source paths, and
+        open-in-Explorer.</p>
+        <ul>
+          <li>A reconciliation strip proves the math:
+            <i>indexed = will-copy + skips + exact dups + errors</i>.</li>
+          <li>Spot a mistake? Mark any file <b>★ KEEP</b> right in the tree
+            (undoable), <b>⊘</b> skip a near-dup keeper, or <b>🗑</b> remove any
+            keeper from the copy plan — all without redoing earlier steps.</li>
+          <li><b>↺ Undo all manual edits</b> reverts every keep/skip/exclude/
+            promotion back to what the scans computed, without re-running
+            anything.</li>
+          <li>Name clashes get a <code>_1</code> suffix at copy time; files already
+            copied in a previous run are locked.</li>
+          <li>Nothing in your sources is ever modified or deleted — skipped files
+            simply aren't copied.</li>
+        </ul>
+        <h3>Thumbnail cache</h3>
+        <p>Pre-builds a 150&nbsp;px JPEG for every indexed file into the project's
+        own <code>Thumbnails</code> folder, so pages of 1,000 rows load from there
+        instead of your source disks. Aspect ratio is preserved (150&nbsp;px is
+        the longest edge). Resumable — re-running only builds what's missing.
+        Video thumbnails need <a href="#install-tools">FFmpeg</a>.</p>
+      </section>
+
+      <section class="help-section" id="step7">
+        <h2>07 · Copy to sorted structure</h2>
+        <p>Copies — never moves — every surviving file into
+        <code>Photos/YYYY/MM</code> and <code>Videos/YYYY/MM</code>. Files with no
+        resolved date land in <code>Photos/Unsorted</code> or
+        <code>Videos/Unsorted</code> instead of being guessed at. Large videos
+        parked at dedupe go to <code>Videos/Unsorted_Large</code> (all copies
+        kept, named <code>NAME-1</code>, <code>NAME-2</code>…) for manual review.
+        A <code>manifest_*.csv</code> in the output folder logs every
+        source→destination decision.</p>
+        <h3>Where each file's date came from</h3>
+        <p>The row of source chips counts every file once, by its
+        highest-confidence date source. <b>Click any chip</b> to inspect every
+        file in that group before you copy.</p>
+        <h3>Embedding assigned dates into the copies</h3>
+        <p>If a file's date had to be <i>assigned</i> (Takeout JSON, filename
+        pattern, filesystem mtime, or your manual edit in review), that date can
+        be <b>embedded into the copy's metadata</b> at 12:00 noon — so the
+        organized library carries its dates into any photo app. The
+        <code>.json</code> sidecars aren't copied by default, so this is how their
+        capture dates survive. Each of the four sources is a checkbox (all on by
+        default).</p>
+        <ul>
+          <li>Files that already had a real embedded (EXIF) date are always copied
+            <b>byte-identical</b>.</li>
+          <li><b>Source files are never modified</b> — stamping happens on the
+            copy only. The manifest records which copies were stamped.</li>
+          <li>Requires <a href="#install-tools">ExifTool</a>; without it, files
+            still copy and sort normally, just without embedded dates.</li>
+        </ul>
+        <h3>Takeout .json extras</h3>
+        <ul>
+          <li><b>Embed the sidecar's full metadata</b> — GPS location, description,
+            and people tags from the Takeout sidecar are written into the copy
+            (skipped when the sidecar has none).</li>
+          <li><b>Copy the .json sidecar itself</b> alongside the photo — off by
+            default; some people want the raw sidecars in the sorted library.</li>
+        </ul>
+        <h3>Filename collisions &amp; re-runs</h3>
+        <p>If a destination filename is already taken by a genuinely different
+        file, the copy gets a <code>_1</code>/<code>_2</code>… suffix. If the file
+        already there is <b>byte-identical</b> (exactly what a Reset Copy + re-run
+        creates), it's recognized and not re-copied. A summary line in the console
+        reports both counts after the run — the manifest lists exactly which files
+        were affected.</p>
+      </section>
+
+      <section class="help-section" id="reset">
+        <h2>Resetting a step</h2>
+        <p>Every step has a small <b>↺ Reset</b> button next to its status chip.
+        Resetting a step redoes it <b>and every step after it</b> — the mental
+        model is deliberately simple: pick where you want to start over, and
+        everything downstream comes along; no partial states to reason about.
+        A confirmation first lists exactly what will be discarded
+        (manually-reviewed dates, reviewed near-dup decisions, manual Verify-tree
+        edits, copied-file tracking).</p>
+        <ul>
+          <li><b>Nothing on disk is ever touched by a reset</b> — not source
+            files, not copies already in your output folder. Resetting Copy only
+            clears the tracking flag; a re-run recognizes files already correctly
+            copied instead of duplicating them.</li>
+          <li>Resetting Copy alone doesn't cascade — it's the last step.</li>
+          <li>To undo just your manual Verification-tree edits without resetting
+            any computed step, use <b>↺ Undo all manual edits</b> on that page
+            instead.</li>
+        </ul>
+      </section>
+
+      <section class="help-section" id="console">
+        <h2>Console &amp; full log</h2>
+        <p>The live console (toggle at the top; opens automatically when a phase
+        starts) shows exactly which file is being processed right now. If a run
+        ever seems stuck, the console names the file it's on — usually a very
+        large video or a cloud “online-only” placeholder that's slow to read.</p>
+        <p>The visible scrollback holds the last 5,000 lines, but that's just the
+        live view — <b>every line, for the whole life of the project, is also
+        written to <code>projects/&lt;name&gt;/run.log</code></b> on disk. Download
+        it anytime with <b>⬇ Full log</b> in the project actions menu.</p>
+      </section>
+
+      <section class="help-section" id="starting-over">
+        <h2>Starting over</h2>
+        <p>Three options, lightest to heaviest:</p>
+        <ul>
+          <li><b>Redo one step</b> (and everything after it) —
+            <a href="#reset">↺ Reset</a> on that step's card.</li>
+          <li><b>Start a clean project</b> without losing the old one —
+            <b>+ New project</b> in the project picker.</li>
+          <li><b>Wipe the current project</b> — ↺ Reset on Step 1, or delete its
+            folder under <code>projects/&lt;name&gt;/</code> and restart.</li>
+        </ul>
+        <p>Your source folders and anything already copied to an output folder are
+        untouched by all three — they only ever affect the tracking database.</p>
+      </section>
+
+      <section class="help-section" id="themes">
+        <h2>Themes</h2>
+        <p>Five UI themes are available from the picker at the top of the page:
+        <b>Blueprint</b> (default), <b>Darkroom</b>, <b>Phosphor</b>,
+        <b>Gallery</b> (light), and <b>Midnight</b>. Your choice is remembered in
+        the browser.</p>
+      </section>
+
+    </main>
+  </div>
+</div>
+<script>
+fetch("/api/tools/status").then(r=>r.json()).then(d=>{
+  for(const [name,info] of Object.entries(d)){
+    const el=document.getElementById("pill-"+name);
+    if(!el)continue;
+    el.classList.remove("loading");
+    if(info.found){
+      el.classList.add("ok");
+      el.title=name+" detected — "+info.path;
+    }else{
+      el.classList.add("missing");
+      el.title=name+" not found on PATH — see install instructions below";
+    }
+  }
+}).catch(()=>{
+  document.querySelectorAll(".tool-pill.loading").forEach(el=>{
+    el.classList.remove("loading");
+    el.classList.add("missing");
+    el.title="Could not check tool status";
+  });
+});
+</script>
+</body>
+</html>

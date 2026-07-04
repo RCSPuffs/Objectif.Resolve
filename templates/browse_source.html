@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Files by date source — Objectif.Resolve</title>
+<script>try{var t=localStorage.getItem("pcf-theme");if(t&&t!=="blueprint")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  /* ---- uses the shared --w-wide scale (style.css) — dense multi-column grid ---- */
+  .sheet { max-width: var(--w-wide); margin: 0 auto; padding: var(--sheet-pad); }
+
+  .bs-filters { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:10px 0 6px; }
+  .bs-filters label { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--text-dim); }
+  .bs-filters select, .bs-filters input[type=text] { background:var(--input-bg); color:var(--text);
+    border:1px solid var(--panel-line); border-radius:6px; padding:5px 8px; }
+  .bs-filters input[type=text] { min-width:200px; padding:6px 10px; }
+
+  .bs-pager { display:flex; gap:10px; align-items:center; justify-content:center;
+    margin:12px 0; font-family:var(--mono); font-size:13px; color:var(--text-dim); }
+  .bs-pager input { width:58px; text-align:center; font-family:var(--mono);
+    background:var(--input-bg); color:var(--text); font-size:13px;
+    border:1px solid var(--panel-line); border-radius:6px; padding:5px 4px; }
+
+  :root {
+    --bs-fs: clamp(10px, 0.38vw + 5px, 12.5px);
+    --bs-thumb-w: clamp(34px, 2.6vw, 58px);
+    --bs-thumb-h: clamp(26px, 2vw, 44px);
+    --bs-cols: var(--bs-thumb-w) minmax(150px,1.1fr) minmax(230px,2.6fr)
+               clamp(54px,3.8vw,76px) clamp(76px,5.5vw,98px) clamp(48px,3.4vw,62px)
+               minmax(210px,2.1fr) clamp(36px,2.6vw,48px);
+  }
+  #bs-list { border:1px solid var(--panel-line); border-radius:10px; overflow:hidden; }
+  .bs-hrow, .bs-row { display:grid; grid-template-columns:var(--bs-cols);
+    gap:0 clamp(6px,0.7vw,14px); align-items:center; padding:3px clamp(6px,0.7vw,12px); }
+  .bs-hrow > *, .bs-row > * { min-width:0; }
+  .bs-hrow { position:sticky; top:0; z-index:10; background:var(--panel);
+    border-bottom:1px solid var(--panel-line); font-family:var(--mono);
+    font-size:clamp(8.5px,0.32vw+4.5px,10.2px); letter-spacing:.08em; color:var(--text-dim);
+    text-transform:uppercase; padding-top:6px; padding-bottom:6px; }
+  .bs-row { border-top:1px dotted var(--panel-line); font-size:var(--bs-fs); background:var(--input-bg); }
+  .bs-row:hover { background:var(--panel); }
+  .bs-row img { width:var(--bs-thumb-w); height:var(--bs-thumb-h); object-fit:cover;
+    border-radius:4px; background:#000; display:block; cursor:zoom-in; }
+  .bs-cell { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bs-fname { font-family:var(--mono); color:var(--text); }
+  .bs-fdir { color:var(--text-dim); cursor:pointer; text-decoration:underline dotted; }
+  .bs-fdir:hover { color:var(--blue-bright); }
+  .bs-size { text-align:right; font-family:var(--mono); color:var(--text-dim); }
+  .bs-date { font-family:var(--mono); color:var(--text-dim); }
+  .bs-dest { font-family:var(--mono); color:var(--blue-bright); }
+  .bs-conf { font-family:var(--mono); font-size:clamp(8px,0.2vw+6px,9.5px); }
+  .bs-conf.high { color:var(--green); } .bs-conf.medium { color:var(--amber); }
+  .bs-conf.low { color:var(--red); }
+  .bs-acts button { font-size:clamp(10.5px,0.4vw+7px,13.5px); line-height:1;
+    padding:3px 5px; border-radius:5px; border:1px solid var(--panel-line);
+    background:transparent; color:var(--text); cursor:pointer; }
+  .bs-acts button:hover { border-color:var(--blue); color:var(--blue-bright); }
+  .bs-empty { text-align:center; color:var(--text-dim); padding:40px 0; }
+
+  #bs-lightbox { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none;
+    align-items:center; justify-content:center; z-index:50; cursor:zoom-out; flex-direction:column; gap:10px; }
+  #bs-lightbox img { max-width:92vw; max-height:82vh; box-shadow:0 0 40px #000; }
+  #bs-lightbox .cap { color:#fff; font-family:var(--mono); font-size:13px;
+    max-width:92vw; word-break:break-all; text-align:center; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="masthead-left">
+      <span class="crosshair">✛</span>
+      <div>
+        <h1 id="bs-title">FILES BY DATE SOURCE</h1>
+        <p class="subtitle" id="bs-sub">Every file the copy step will write whose date came from this source</p>
+      </div>
+    </div>
+    <div class="masthead-right">
+      <a class="btn" href="/#step-7">← Back to pipeline</a>
+    </div>
+  </header>
+
+  <main class="pipeline">
+    <section class="step">
+      <div class="step-body" style="width:100%">
+        <p class="hint" id="bs-hint"></p>
+
+        <div class="bs-filters">
+          <label>Type
+            <select id="f-cat">
+              <option value="all" selected>Photos + Videos</option>
+              <option value="photo">Photos</option>
+              <option value="video">Videos</option>
+            </select>
+          </label>
+          <label>Per page
+            <select id="f-per">
+              <option>50</option><option>100</option>
+              <option selected>200</option><option>500</option><option>1000</option>
+            </select>
+          </label>
+          <label>Search filename/path
+            <input type="text" id="f-q" placeholder="e.g. IMG_2018 or D:\OldBackup">
+          </label>
+          <button class="btn" id="f-go">Apply</button>
+        </div>
+
+        <div class="bs-pager" id="pager-top"></div>
+        <div id="bs-list"><p class="bs-empty">loading…</p></div>
+        <div class="bs-pager" id="pager-bot"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="bs-lightbox"><img id="lb-img" alt=""><div class="cap" id="lb-cap"></div></div>
+
+<script>
+"use strict";
+const SOURCE = {{ source | tojson }};
+let page = 1, pages = 1;
+
+const LABELS = {
+  exif:       ["EMBEDDED EXIF / CONTAINER DATE",
+               "Highest confidence — the date lives inside the file itself. These copies are byte-identical to their originals; nothing is ever stamped into them."],
+  json:       ["GOOGLE TAKEOUT .JSON SIDECAR",
+               "High confidence — the capture time from the sidecar Google exported next to the file. These are the files eligible for the JSON options on the copy step (date embed, full metadata like GPS, sidecar copy)."],
+  filename:   ["DATE PARSED FROM THE FILENAME",
+               "Medium confidence — a date pattern found in the filename, e.g. IMG_20180304 or Screenshot_2019-06-01."],
+  filesystem: ["FILESYSTEM MODIFIED TIME",
+               "Lowest confidence — the file's modified time was the only date available. Worth a skim: copies and re-saves reset this date."],
+  manual:     ["DATES SET IN THE REVIEW SCREEN",
+               "Dates you assigned by hand — these override every other source."],
+  none:       ["NO DATE FOUND",
+               "No date could be resolved from any source. These files still copy — into Photos/Unsorted or Videos/Unsorted."],
+};
+
+const $ = s => document.querySelector(s);
+const fmtBytes = b => b == null ? "?" :
+  b >= 1<<30 ? (b/(1<<30)).toFixed(2)+" GB" :
+  b >= 1<<20 ? (b/(1<<20)).toFixed(1)+" MB" :
+  b >= 1<<10 ? (b/(1<<10)).toFixed(0)+" KB" : b+" B";
+function el(tag, cls, text){ const e=document.createElement(tag);
+  if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+async function jget(url){ const r=await fetch(url); return r.json(); }
+async function jpost(url, body){ const r=await fetch(url,{method:"POST",
+  headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return r.json(); }
+
+$("#bs-title").textContent = LABELS[SOURCE][0];
+$("#bs-hint").textContent = LABELS[SOURCE][1];
+
+function headerRow(){
+  const h = el("div","bs-hrow");
+  ["","FILENAME","DIRECTORY","SIZE","DATE","CONF.","DESTINATION",""].forEach(t =>
+    h.appendChild(el("div", null, t)));
+  return h;
+}
+
+function row(f){
+  const r = el("div","bs-row");
+  const img = el("img"); img.loading = "lazy";
+  img.src = `/api/thumbnail/${f.id}?s=150`;
+  img.onclick = () => lightbox(f);
+  r.appendChild(img);
+  const name = el("div","bs-cell bs-fname", f.name); name.title = f.name;
+  r.appendChild(name);
+  const dir = el("div","bs-cell bs-fdir", f.dir);
+  dir.title = "open this folder in Explorer with the file selected\n" + f.dir;
+  dir.onclick = () => jpost("/api/open_location", {id: f.id});
+  r.appendChild(dir);
+  r.appendChild(el("div","bs-size", fmtBytes(f.size)));
+  r.appendChild(el("div","bs-date", f.date || "—"));
+  r.appendChild(el("div","bs-conf " + (f.confidence || ""), f.confidence || "—"));
+  const dest = el("div","bs-cell bs-dest", "→ " + f.dest +
+    (f.copied ? "  ✓ copied" : ""));
+  dest.title = "→ " + f.dest;
+  r.appendChild(dest);
+  const acts = el("div","bs-acts");
+  const b = el("button", null, "📂"); b.title = "open folder in Explorer";
+  b.onclick = () => jpost("/api/open_location", {id: f.id});
+  acts.appendChild(b);
+  r.appendChild(acts);
+  return r;
+}
+
+function query(){
+  return new URLSearchParams({source: SOURCE, cat: $("#f-cat").value,
+    per: $("#f-per").value, q: $("#f-q").value.trim(), page}).toString();
+}
+
+function buildPager(host){
+  host.textContent = "";
+  const prev = el("button","btn","◀ Prev");
+  const inp = el("input"); inp.type = "text"; inp.inputMode = "numeric";
+  const of = el("span", null, "/ 1");
+  const next = el("button","btn","Next ▶");
+  const tot = el("span", null, "");
+  prev.onclick = () => { if(page > 1){ page--; load(); window.scrollTo(0,0); } };
+  next.onclick = () => { if(page < pages){ page++; load(); window.scrollTo(0,0); } };
+  const go = () => {
+    const n = parseInt(inp.value, 10);
+    // Guard against firing on unrelated blur (e.g. alt-tabbing away) —
+    // only navigate if the page number actually changed.
+    if(!isNaN(n) && n !== page){ page = Math.min(pages, Math.max(1, n)); load(); window.scrollTo(0,0); }
+    else inp.value = page;
+  };
+  inp.addEventListener("keydown", e => { if(e.key === "Enter") go(); });
+  inp.addEventListener("blur", go);
+  inp.title = "type a page number and press Enter to jump to it";
+  host.append(prev, inp, of, next, tot);
+  return {prev, inp, of, next, tot};
+}
+const pagers = [buildPager($("#pager-top")), buildPager($("#pager-bot"))];
+
+async function load(){
+  const d = await jget("/api/files/by_source?" + query());
+  pages = d.pages; page = d.page;
+  const list = $("#bs-list"); list.textContent = "";
+  if(!d.files.length){
+    list.appendChild(el("p","bs-empty","No files in this group match the current filters."));
+  } else {
+    list.appendChild(headerRow());
+    d.files.forEach(f => list.appendChild(row(f)));
+  }
+  pagers.forEach(p => {
+    p.inp.value = page; p.of.textContent = `/ ${pages}`;
+    p.prev.disabled = page <= 1; p.next.disabled = page >= pages;
+    p.tot.textContent = ` ${d.total.toLocaleString()} files`;
+  });
+}
+
+function lightbox(f){
+  $("#lb-img").src = `/api/thumbnail/${f.id}?s=1400`;
+  $("#lb-cap").textContent = `${f.path} — ${fmtBytes(f.size)}${f.date ? " · " + f.date : ""}`;
+  $("#bs-lightbox").style.display = "flex";
+}
+$("#bs-lightbox").onclick = () => { $("#bs-lightbox").style.display = "none"; $("#lb-img").src = ""; };
+document.addEventListener("keydown", e => { if(e.key === "Escape") $("#bs-lightbox").onclick(); });
+
+$("#f-go").onclick = () => { page = 1; load(); };
+$("#f-q").addEventListener("keydown", e => { if(e.key === "Enter") $("#f-go").onclick(); });
+["#f-cat","#f-per"].forEach(s =>
+  $(s).addEventListener("change", () => $("#f-go").onclick()));
+
+load();
+</script>
+</body>
+</html>

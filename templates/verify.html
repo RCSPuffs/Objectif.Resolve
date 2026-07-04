@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verification Tree — Objectif.Resolve</title>
+<script>try{var t=localStorage.getItem("pcf-theme");if(t&&t!=="blueprint")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  /* ---- uses the shared --w-wide scale (style.css) — dense multi-column grid ---- */
+  .sheet { max-width: var(--w-wide); margin: 0 auto; padding: var(--sheet-pad); }
+
+  .vt-help { display:flex; flex-wrap:wrap; align-items:center;
+    justify-content:space-between; gap:8px 28px; margin:10px 0 4px; }
+  .vt-help .hint { max-width:none; }
+  .vt-ico { display:inline-block; min-width:18px; text-align:center; }
+
+  .vt-recon { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center;
+    background:var(--panel); border:1px solid var(--panel-line); border-radius:8px;
+    padding:12px 16px; margin:14px 0; font-family:var(--mono); font-size:13px; }
+  .vt-recon b { color:var(--blue-bright); }
+  .vt-recon .eq { color:var(--text-dim); }
+  .vt-balance-ok { color:var(--green); font-weight:700; }
+  .vt-balance-bad { color:var(--red); font-weight:700; }
+
+  .vt-filters { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:10px 0 6px; }
+  .vt-filters label { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--text-dim); }
+  .vt-filters input[type=text] { background:var(--input-bg); color:var(--text);
+    border:1px solid var(--panel-line); border-radius:6px; padding:6px 10px; min-width:200px; }
+  .vt-filters select { background:var(--input-bg); color:var(--text);
+    border:1px solid var(--panel-line); border-radius:6px; padding:5px 8px; }
+  .vt-info { cursor:pointer; color:var(--blue-bright); user-select:none;
+    position:relative; font-size:13px; }
+  .vt-info .tip { display:none; position:absolute; left:0; top:20px; z-index:30;
+    width:280px; background:var(--panel); border:1px solid var(--blue);
+    border-radius:8px; padding:10px 12px; font-size:12px; line-height:1.55;
+    color:var(--text); box-shadow:0 6px 20px rgba(0,0,0,.4); }
+  .vt-info.open .tip { display:block; }
+
+  /* pager: Prev — [page] / N — Next, at top AND bottom */
+  .vt-pager { display:flex; gap:10px; align-items:center; justify-content:center;
+    margin:12px 0; font-family:var(--mono); font-size:13px; color:var(--text-dim); }
+  .vt-pager input { width:58px; text-align:center; font-family:var(--mono);
+    background:var(--input-bg); color:var(--text); font-size:13px;
+    border:1px solid var(--panel-line); border-radius:6px; padding:5px 4px; }
+  .vt-pager .fams { margin-left:10px; }
+
+  /* ---- the list ----
+     Columns scale continuously with viewport width (clamp, tied to vw) so a
+     1920px screen gets smaller type/thumbs and a 4K screen gets larger ones,
+     rather than one fixed size that's either cramped or wasted. Directory and
+     Destination get the most of any extra room (fr-weighted) since those hold
+     the longest strings (full Windows paths). */
+  :root {
+    --vt-fs: clamp(9.5px, 0.34vw + 4.5px, 11.5px);
+    --vt-thumb-w: clamp(30px, 2.3vw, 50px);
+    --vt-thumb-h: clamp(23px, 1.75vw, 38px);
+    --vt-cols: var(--vt-thumb-w) clamp(58px,4.2vw,80px) minmax(150px,1.1fr)
+               clamp(66px,3.6vw,84px) minmax(230px,2.6fr) clamp(70px,4.8vw,88px)
+               minmax(210px,2.1fr) clamp(44px,3.2vw,58px);
+  }
+  .vt-hrow > *, .vt-row > *, .vt-famhead > * { min-width:0; }
+  #vt-list { border:1px solid var(--panel-line); border-radius:10px; overflow:hidden; }
+  .vt-hrow, .vt-row, .vt-famhead { display:grid; grid-template-columns:var(--vt-cols);
+    gap:0 clamp(6px,0.7vw,14px); align-items:center; padding:0 clamp(6px,0.7vw,12px); }
+  .vt-hrow { position:sticky; top:0; z-index:10; background:var(--panel);
+    border-bottom:1px solid var(--panel-line); font-family:var(--mono);
+    font-size:clamp(8px,0.28vw+4.2px,9.5px); letter-spacing:.07em; color:var(--text-dim);
+    text-transform:uppercase; padding-top:6px; padding-bottom:6px; }
+  .vt-hrow .vt-size { text-align:right; }
+  .vt-famhead { grid-template-columns:1fr; background:var(--panel);
+    border-top:1px solid var(--panel-line); border-bottom:1px solid var(--panel-line);
+    font-family:var(--mono); font-size:calc(var(--vt-fs) - .5px); color:var(--text-dim);
+    padding-top:5px; padding-bottom:5px; }
+  .vt-famhead b { color:var(--text); }
+  .vt-row { border-top:1px dotted var(--panel-line); font-size:var(--vt-fs);
+    padding-top:3px; padding-bottom:3px; background:var(--input-bg); }
+  .vt-row:hover { background:var(--panel); }
+  .vt-row.is-keep { box-shadow:inset 3px 0 0 var(--green); }
+  .vt-row.is-skip { box-shadow:inset 3px 0 0 var(--red); opacity:.85; }
+  .vt-row.is-dup  { box-shadow:inset 3px 0 0 var(--panel-line); opacity:.9; }
+  .vt-row.is-und  { box-shadow:inset 3px 0 0 var(--amber); }
+  .vt-row.is-removed { box-shadow:inset 3px 0 0 var(--red); opacity:.7; }
+
+  .vt-row img { width:var(--vt-thumb-w); height:var(--vt-thumb-h); object-fit:cover;
+    border-radius:4px; background:#000; display:block; cursor:zoom-in; }
+  .vt-badge { display:inline-block; font-family:var(--mono);
+    font-size:clamp(8px,0.18vw+5.6px,9.2px); letter-spacing:.03em;
+    padding:1px 5px; border-radius:4px; white-space:nowrap;
+    max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .vt-badge.keep { background:rgba(76,175,130,.15); color:var(--green); border:1px solid var(--green); }
+  .vt-badge.skip { background:rgba(217,105,95,.12); color:var(--red); border:1px solid var(--red); }
+  .vt-badge.dup  { background:rgba(143,163,184,.12); color:var(--text-dim); border:1px solid var(--panel-line); }
+  .vt-badge.und  { background:rgba(232,163,61,.14); color:var(--amber); border:1px solid var(--amber); }
+  .vt-badge.promo{ background:rgba(126,200,255,.12); color:var(--blue-bright); border:1px solid var(--blue); }
+  .vt-badge.removed { background:rgba(217,105,95,.12); color:var(--red); border:1px solid var(--red); }
+
+  .vt-cell { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vt-fname { font-family:var(--mono); color:var(--text); }
+  .vt-fdir { color:var(--text-dim); cursor:pointer; text-decoration:underline dotted; }
+  .vt-fdir:hover { color:var(--blue-bright); }
+  .vt-size { text-align:right; font-family:var(--mono); color:var(--text-dim); }
+  .vt-date { font-family:var(--mono); color:var(--text-dim); }
+  .vt-dest { font-family:var(--mono); color:var(--blue-bright); }
+  .vt-dest .ok { color:var(--green); }
+  .vt-tag { display:inline-block; font-family:var(--mono); font-size:clamp(7.5px,0.18vw+5.6px,8.8px);
+    color:var(--blue-bright); background:rgba(126,200,255,.10);
+    border:1px solid rgba(126,200,255,.35); border-radius:9px;
+    padding:1px 6px; margin-right:4px; white-space:nowrap; }
+  .vt-tag.warn { color:var(--amber); background:rgba(232,163,61,.12);
+    border-color:rgba(232,163,61,.4); max-width:100%; overflow:hidden;
+    text-overflow:ellipsis; }
+
+  .vt-acts { display:flex; gap:4px; justify-content:flex-end; }
+  .vt-acts button { font-size:clamp(9.5px,0.36vw+6.5px,12.5px); line-height:1;
+    padding:2px 5px; border-radius:5px; border:1px solid var(--panel-line);
+    background:transparent; color:var(--text); cursor:pointer; }
+  .vt-acts button:hover { border-color:var(--blue); color:var(--blue-bright); }
+  .vt-acts .b-keep { color:var(--green); }
+  .vt-acts .b-keep:hover { border-color:var(--green); color:var(--green); }
+  .vt-acts .b-remove { color:var(--red); }
+  .vt-acts .b-remove:hover { border-color:var(--red); color:var(--red); }
+
+  .vt-empty { text-align:center; color:var(--text-dim); padding:40px 0; }
+
+  /* ---- thumbnail cache panel ---- */
+  .vt-thumbs { border:1px solid var(--panel-line); border-radius:10px;
+    background:var(--panel); margin:6px 0 14px; padding:0 14px; }
+  .vt-thumbs summary { cursor:pointer; font-family:var(--mono); font-size:12.5px;
+    color:var(--text); padding:10px 0; user-select:none; }
+  .vt-thumbs ul { margin:2px 0 10px; padding-left:18px; font-size:12.5px;
+    color:var(--text-dim); line-height:1.7; }
+  .vt-thumbs .row { display:flex; flex-wrap:wrap; gap:10px 20px; align-items:center;
+    margin:8px 0; font-size:13px; color:var(--text-dim); }
+  .vt-thumbs .prog { font-family:var(--mono); font-size:12.5px; color:var(--blue-bright); }
+  .vt-thumbs .cachecount { font-family:var(--mono); font-size:12px; color:var(--text-dim); }
+
+  #vt-lightbox { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none;
+    align-items:center; justify-content:center; z-index:50; cursor:zoom-out; flex-direction:column; gap:10px; }
+  #vt-lightbox img { max-width:92vw; max-height:82vh; box-shadow:0 0 40px #000; }
+  #vt-lightbox .cap { color:#fff; font-family:var(--mono); font-size:13px;
+    max-width:92vw; word-break:break-all; text-align:center; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="masthead-left">
+      <span class="crosshair">✛</span>
+      <div>
+        <h1>VERIFICATION TREE</h1>
+        <p class="subtitle">Every original, and the exact file it resolves to — before anything is copied</p>
+      </div>
+    </div>
+    <div class="masthead-right">
+      <a class="btn" href="/">← Back to pipeline</a>
+    </div>
+  </header>
+
+  <main class="pipeline">
+    <section class="step">
+      <div class="step-body" style="width:100%">
+
+        <div class="vt-help">
+          <p class="hint" style="margin:0">
+            One <b>family</b> per keeper: what will be copied, plus every original behind it.
+            <span class="vt-ico">★</span> keep ·
+            <span class="vt-ico">⊘</span> skip ·
+            <span class="vt-ico">↩</span> undo ·
+            <span class="vt-ico">🗑</span> remove from plan ·
+            <span class="vt-ico">📂</span> open folder — nothing on disk is ever deleted.
+            <a class="info" href="/help#step6" title="Verification tree — open the guide">ⓘ</a>
+          </p>
+          <button class="btn btn-small" id="vt-reset-edits" onclick="resetVerifyEdits()"
+                  title="Undo every manual keep/skip/exclude/promotion made in this tree — dates, hashes, and near-dup groups are untouched">↺ Undo all manual edits</button>
+        </div>
+
+        <div class="vt-recon" id="vt-recon">loading reconciliation…</div>
+
+        <details class="vt-thumbs" id="vt-thumbs">
+          <summary>🖼 Thumbnail cache — pre-build small previews so this page loads instantly <span class="cachecount" id="th-count"></span>
+            <a class="info" href="/help#step6" title="Thumbnail cache — open the guide" onclick="event.stopPropagation()">ⓘ</a></summary>
+          <p class="hint" style="margin:6px 0 8px">
+            Resumable — re-running only builds what's missing.
+            Video thumbnails use <b>ffmpeg</b> — <span id="th-ffmpeg">checking…</span>
+          </p>
+          <div class="row">
+            <label><input type="checkbox" id="th-photos" checked> Photos (<span id="th-nphotos">…</span>)</label>
+            <label><input type="checkbox" id="th-videos"> Videos (<span id="th-nvideos">…</span>)</label>
+            <button class="btn" id="th-build">Build thumbnails</button>
+            <button class="btn" id="th-stop" style="display:none">⏹ Stop</button>
+            <span class="prog" id="th-prog"></span>
+          </div>
+        </details>
+
+        <div class="vt-filters">
+          <label>Type
+            <select id="f-cat">
+              <option value="photo" selected>Photos</option>
+              <option value="video">Videos</option>
+            </select>
+          </label>
+          <label>Sources
+            <select id="f-src">
+              <option value="multi" selected>Multiple</option>
+              <option value="single">Single</option>
+              <option value="all">All</option>
+            </select>
+            <span class="vt-info" id="i-src">ⓘ<span class="tip">
+              A family's <b>sources</b> are every file on disk that resolves to
+              its keeper: the keeper itself, near-dup members you skipped, and
+              byte-identical exact copies. <b>Single</b> = families where the
+              keeper is the only copy that exists; <b>Multiple</b> = families
+              with at least one duplicate or near-dup rolled up.</span></span>
+          </label>
+          <label>Sort
+            <select id="f-sort">
+              <option value="sources" selected>Most sources first</option>
+              <option value="sources_asc">Least sources first</option>
+              <option value="id">Index order</option>
+              <option value="date_asc">By date — oldest first</option>
+              <option value="date_desc">By date — newest first</option>
+            </select>
+          </label>
+          <label>Keep files / page
+            <select id="f-per">
+              <option>50</option><option selected>100</option>
+              <option>200</option><option>500</option><option>1000</option>
+            </select>
+            <span class="vt-info" id="i-per">ⓘ<span class="tip">
+              Counted in <b>KEEP files</b> (one family ≈ one keep file), not in
+              sources — so a page of 1,000 with an average of a few sources per
+              keeper will show a few thousand rows total.</span></span>
+          </label>
+          <label>Search filename/path
+            <input type="text" id="f-q" placeholder="e.g. IMG_2018 or D:\OldBackup">
+          </label>
+          <button class="btn" id="f-go">Apply</button>
+        </div>
+
+        <div class="vt-pager" id="pager-top"></div>
+        <div id="vt-list"><p class="vt-empty">loading…</p></div>
+        <div class="vt-pager" id="pager-bot"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="vt-lightbox"><img id="lb-img" alt=""><div class="cap" id="lb-cap"></div></div>
+
+<script>
+"use strict";
+let page = 1, pages = 1;
+
+const $ = s => document.querySelector(s);
+const fmtBytes = b => b == null ? "?" :
+  b >= 1<<30 ? (b/(1<<30)).toFixed(2)+" GB" :
+  b >= 1<<20 ? (b/(1<<20)).toFixed(1)+" MB" :
+  b >= 1<<10 ? (b/(1<<10)).toFixed(0)+" KB" : b+" B";
+
+function el(tag, cls, text){ const e=document.createElement(tag);
+  if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+
+async function jget(url){ const r=await fetch(url); return r.json(); }
+async function jpost(url, body){ const r=await fetch(url,{method:"POST",
+  headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return r.json(); }
+
+/* ---------- info tooltips ---------- */
+document.querySelectorAll(".vt-info").forEach(i => {
+  i.addEventListener("click", e => {
+    e.preventDefault();
+    document.querySelectorAll(".vt-info.open").forEach(o => { if(o!==i) o.classList.remove("open"); });
+    i.classList.toggle("open");
+  });
+});
+document.addEventListener("click", e => {
+  if(!e.target.closest(".vt-info"))
+    document.querySelectorAll(".vt-info.open").forEach(o => o.classList.remove("open"));
+});
+
+/* ---------- reconciliation strip ---------- */
+async function loadRecon(){
+  const cat = $("#f-cat").value;
+  const d = await jget(`/api/verify/recon?cat=${cat}`);
+  const box = $("#vt-recon"); box.textContent = "";
+  const noun = cat === "photo" ? "photos" : "videos";
+  const add = (t, cls) => box.appendChild(el("span", cls, t));
+  add(`${d.total.toLocaleString()} ${noun} indexed`); add("=", "eq");
+  const parts = [
+    [d.will_copy, "will be copied", ""],
+    [d.nd_skips, "near-dup skips (kept on disk, not copied)", ""],
+    [d.manual_excludes, "manually removed (kept on disk, not copied)", ""],
+    [d.exact_dups, "byte-identical exact duplicates", ""],
+    [d.errors, "errors", ""],
+    [d.unprocessed, "not yet processed", ""],
+  ];
+  parts.forEach(([n, label], i) => {
+    if(i) add("+", "eq");
+    const s = el("span"); const b = el("b", "", n.toLocaleString());
+    s.appendChild(b); s.appendChild(document.createTextNode(" " + label));
+    box.appendChild(s);
+  });
+  add(d.balances ? "✓ every file accounted for" : "✗ DOES NOT BALANCE — investigate!",
+      d.balances ? "vt-balance-ok" : "vt-balance-bad");
+  if(d.undecided > 0){
+    add(`⚠ ${d.undecided.toLocaleString()} near-dup members still undecided (they WILL copy)`,
+        "vt-balance-bad");
+  }
+}
+
+/* ---------- list rendering ---------- */
+function iconBtn(sym, title, cls){
+  const b = el("button", cls || null, sym); b.title = title; return b;
+}
+
+function row(f, kind, famKey, keeper){
+  const r = el("div", "vt-row " +
+    (f.undecided ? "is-und" : kind==="keep" ? "is-keep" :
+     kind==="skip" ? "is-skip" : kind==="removed" ? "is-removed" : "is-dup"));
+
+  const img = el("img"); img.loading = "lazy";
+  img.src = `/api/thumbnail/${f.id}?s=150`;
+  img.title = "click to view large";
+  img.onclick = () => lightbox(f);
+  r.appendChild(img);
+
+  const badge =
+    f.undecided ? el("span","vt-badge und","UNDECIDED") :
+    kind==="removed" ? el("span","vt-badge removed","REMOVED") :
+    kind==="keep" ? el("span","vt-badge " + (f.promoted ? "promo" : "keep"), "KEEP") :
+    kind==="skip" ? el("span","vt-badge skip","SKIP") :
+                    el("span","vt-badge dup","DUP");
+  badge.title =
+    f.undecided ? "no keep/skip decision yet — this file WILL be copied as-is" :
+    kind==="removed" ? "manually removed from the copy plan — kept on disk, not copied" :
+    kind==="keep" ? (f.promoted ? "promoted to KEEP from an exact duplicate" : "will be copied") :
+    kind==="skip" ? "skipped near-duplicate — kept on disk, not copied" :
+                    "byte-identical exact duplicate — kept on disk, not copied";
+  const bc = el("div"); bc.appendChild(badge); r.appendChild(bc);
+
+  const name = el("div","vt-cell vt-fname", f.name); name.title = f.name;
+  r.appendChild(name);
+
+  r.appendChild(el("div","vt-size", fmtBytes(f.size)));
+
+  const dir = el("div","vt-cell vt-fdir", f.dir);
+  dir.title = "open this folder in Explorer with the file selected\n" + f.dir;
+  dir.onclick = () => jpost("/api/open_location", {id: f.id});
+  r.appendChild(dir);
+
+  const dt = el("div","vt-date", f.date || "—");
+  if(f.date && f.source) dt.title = "date source: " + f.source;
+  r.appendChild(dt);
+
+  const dest = el("div","vt-cell vt-dest");
+  if(kind==="keep" && f.dest){
+    dest.textContent = "→ " + f.dest;
+    dest.title = "→ " + f.dest;
+    if(f.copied){ const ok = el("span","ok","  ✓ copied"); dest.appendChild(ok); }
+  } else if(kind==="removed" && f.copied && f.dest){
+    const w = el("span","vt-tag warn", "⚠ still at " + f.dest);
+    w.title = "This was copied before you removed it. Removing it here only "
+             + "updates the plan — delete the file yourself if you don't want it:\n"
+             + f.dest;
+    dest.appendChild(w);
+  } else if(keeper){
+    // quick-scan tags: does this source share the keeper's name / folder?
+    if(f.name === keeper.name){
+      const t = el("span","vt-tag","✓ name");
+      t.title = "shares the keeper's exact filename";
+      dest.appendChild(t);
+    }
+    if(f.dir === keeper.dir){
+      const t = el("span","vt-tag","✓ folder");
+      t.title = "sits in the same folder as the keeper";
+      dest.appendChild(t);
+    }
+  }
+  r.appendChild(dest);
+
+  const acts = el("div","vt-acts");
+  acts.appendChild((() => { const b = iconBtn("📂","open folder in Explorer with the file selected");
+    b.onclick = () => jpost("/api/open_location", {id: f.id}); return b; })());
+  const isPlainKeep = kind==="keep" && !f.promoted;   // standalone OR group keeper
+  const isGroupKeep = isPlainKeep && famKey.startsWith("g");
+  // Exclude/restore are plan-only bookkeeping — allowed even after copying
+  // (the file on disk is never touched). Skip/undo still lock once copied,
+  // since those imply a different file ought to take this one's place.
+  if(kind==="removed"){
+    const k = iconBtn("★","mark KEEP — add this file back to the copy plan","b-keep");
+    k.onclick = () => setKeep(f.id, "keep", famKey);
+    acts.appendChild(k);
+  } else if(!f.copied && (kind==="dup" || kind==="skip" || f.undecided)){
+    const k = iconBtn("★","mark KEEP — add this file to the copy plan","b-keep");
+    k.onclick = () => setKeep(f.id, "keep", famKey);
+    acts.appendChild(k);
+  }
+  if(!f.copied && kind==="keep" && f.promoted){
+    const u = iconBtn("↩","undo the promotion — back to exact duplicate");
+    u.onclick = () => setKeep(f.id, "undo", famKey);
+    acts.appendChild(u);
+  } else {
+    // Group keepers get BOTH: ⊘ skip (near-dup-specific, locks once copied)
+    // and 🗑 exclude (the general "don't copy this" flag, still editable
+    // after copying). Standalone keepers only ever had 🗑 — same rule here.
+    if(!f.copied && isGroupKeep){
+      const s = iconBtn("⊘","skip — near-duplicate of the keeper, kept on disk but don't copy");
+      s.onclick = () => setKeep(f.id, "skip", famKey);
+      acts.appendChild(s);
+    }
+    if(isPlainKeep){
+      const x = iconBtn("🗑", f.copied
+        ? "remove from the plan — the copy already on disk is left alone"
+        : "remove from the copy plan — kept on disk, not copied", "b-remove");
+      x.onclick = () => setKeep(f.id, "exclude", famKey);
+      acts.appendChild(x);
+    }
+  }
+  r.appendChild(acts);
+  return r;
+}
+
+function familyRows(fam){
+  const frag = document.createDocumentFragment();
+  const head = el("div","vt-famhead"); head.dataset.fam = fam.key;
+  const h = el("div");
+  h.appendChild(el("b", "", fam.key.startsWith("g") ? `Near-dup group #${fam.key.slice(1)}` : "Standalone file"));
+  h.appendChild(document.createTextNode(
+    `  ·  ${fam.sources} source file${fam.sources===1?"":"s"} → ${fam.keepers.length} to copy` +
+    (fam.skipped.length ? ` · ${fam.skipped.length} skipped` : "") +
+    (fam.dups.length ? ` · ${fam.dups.length} exact dup${fam.dups.length===1?"":"s"}` : "") +
+    (fam.removed && fam.removed.length ? ` · ${fam.removed.length} manually removed` : "") +
+    (fam.keepers.length === 0 ? "  ⚠ NOTHING from this family will be copied" : "")));
+  head.appendChild(h);
+  frag.appendChild(head);
+  const keeper = fam.keepers[0] || (fam.removed && fam.removed[0]) || null;
+  fam.keepers.forEach(f => frag.appendChild(row(f,"keep",fam.key,keeper)));
+  (fam.removed || []).forEach(f => frag.appendChild(row(f,"removed",fam.key,keeper)));
+  fam.skipped.forEach(f => frag.appendChild(row(f,"skip",fam.key,keeper)));
+  fam.dups.forEach(f => frag.appendChild(row(f,"dup",fam.key,keeper)));
+  return frag;
+}
+
+function headerRow(){
+  const h = el("div","vt-hrow");
+  ["","STATUS","FILENAME","SIZE","DIRECTORY","DATE","DESTINATION / MATCH",""].forEach(t =>
+    h.appendChild(el("div", t==="SIZE" ? "vt-size" : null, t)));
+  return h;
+}
+
+function query(extra){
+  const p = new URLSearchParams({
+    cat: $("#f-cat").value,
+    sources: $("#f-src").value,
+    sort: $("#f-sort").value,
+    per: $("#f-per").value,
+    q: $("#f-q").value.trim(),
+    page: page, ...extra});
+  return p.toString();
+}
+
+/* ---------- pager (top + bottom, typeable page number) ---------- */
+function buildPager(host){
+  host.textContent = "";
+  const prev = el("button","btn","◀ Prev");
+  const inp = el("input"); inp.type = "text"; inp.inputMode = "numeric";
+  const of = el("span", null, "/ 1");
+  const next = el("button","btn","Next ▶");
+  const fams = el("span","fams","");
+  prev.onclick = () => { if(page > 1){ page--; load(); window.scrollTo(0,0); } };
+  next.onclick = () => { if(page < pages){ page++; load(); window.scrollTo(0,0); } };
+  const go = () => {
+    const n = parseInt(inp.value, 10);
+    // Only actually navigate if the page number really changed. Without this
+    // guard, ANY blur on this box — including the whole window losing focus
+    // (alt-tab, clicking the taskbar, opening another app) — fires this
+    // handler and force-reloads + scrolls to top even though nothing was
+    // typed. That's the "jumps to top out of nowhere" bug.
+    if(!isNaN(n) && n !== page){ page = Math.min(pages, Math.max(1, n)); load(); window.scrollTo(0,0); }
+    else inp.value = page;
+  };
+  inp.addEventListener("keydown", e => { if(e.key === "Enter") go(); });
+  inp.addEventListener("blur", go);
+  inp.title = "type a page number and press Enter to jump to it";
+  host.append(prev, inp, of, next, fams);
+  return {prev, inp, of, next, fams};
+}
+const pagers = [buildPager($("#pager-top")), buildPager($("#pager-bot"))];
+function renderPagers(totalFams){
+  pagers.forEach(p => {
+    p.inp.value = page;
+    p.of.textContent = `/ ${pages}`;
+    p.prev.disabled = page <= 1;
+    p.next.disabled = page >= pages;
+    p.fams.textContent = `${totalFams.toLocaleString()} keep files match`;
+  });
+}
+
+async function load(){
+  const d = await jget("/api/verify/families?" + query({}));
+  pages = d.pages; page = d.page;
+  const list = $("#vt-list"); list.textContent = "";
+  if(!d.families.length){
+    list.appendChild(el("p","vt-empty","No families match the current filters."));
+  } else {
+    list.appendChild(headerRow());
+    d.families.forEach(f => list.appendChild(familyRows(f)));
+  }
+  renderPagers(d.total_families);
+}
+
+async function resetVerifyEdits(){
+  if(!confirm("Undo every manual keep/skip/exclude/promotion made in this "
+    + "tree? Computed data (dates, hashes, near-dup groups) is untouched — "
+    + "this only reverts your manual overrides. Cannot be undone.")) return;
+  const r = await jpost("/api/verify/reset_edits", {});
+  if(r.error){ alert(r.error); return; }
+  alert(`Restored ${r.restored_excludes.toLocaleString()} excluded file(s) and `
+    + `${r.restored_promotions.toLocaleString()} promotion(s) to their computed state.`);
+  load(); loadRecon();
+}
+
+async function setKeep(id, action, famKey){
+  const r = await jpost("/api/verify/keep", {id, action});
+  if(r.error){ alert(r.error); return; }
+  if(r.warning){ alert("⚠ " + r.warning); }
+  // refresh just this family in place — keeps your scroll position
+  const d = await jget("/api/verify/families?" + query({fam: famKey, page: 1, sources: "all"}));
+  const head = document.querySelector(`.vt-famhead[data-fam="${famKey}"]`);
+  if(head && d.families.length){
+    const old = [head];
+    let n = head.nextElementSibling;
+    while(n && n.classList.contains("vt-row")){ old.push(n); n = n.nextElementSibling; }
+    const frag = familyRows(d.families[0]);
+    head.parentNode.insertBefore(frag, head);
+    old.forEach(o => o.remove());
+  }
+  loadRecon();
+}
+
+/* ---------- lightbox ---------- */
+function lightbox(f){
+  $("#lb-img").src = `/api/thumbnail/${f.id}?s=1400`;
+  $("#lb-cap").textContent = `${f.path} — ${fmtBytes(f.size)}${f.date ? " · " + f.date : ""}`;
+  $("#vt-lightbox").style.display = "flex";
+}
+$("#vt-lightbox").onclick = () => { $("#vt-lightbox").style.display = "none"; $("#lb-img").src = ""; };
+document.addEventListener("keydown", e => { if(e.key === "Escape") $("#vt-lightbox").onclick(); });
+
+/* ---------- thumbnail cache panel ---------- */
+async function loadThumbInfo(){
+  const d = await jget("/api/thumbs/info");
+  $("#th-nphotos").textContent = d.total_photos.toLocaleString();
+  $("#th-nvideos").textContent = d.total_videos.toLocaleString() +
+    (d.ffmpeg ? "" : " — needs ffmpeg");
+  $("#th-ffmpeg").textContent = d.ffmpeg
+    ? "ffmpeg detected ✓" : "ffmpeg NOT found on PATH — photos only until installed";
+  $("#th-videos").disabled = !d.ffmpeg;
+  const s = d.sizes["150"];
+  $("#th-count").textContent = s && s.count
+    ? `— ${s.count.toLocaleString()} cached (${fmtBytes(s.bytes)})` : "— empty";
+}
+
+let thumbPoll = null;
+function pollThumbs(){
+  if(thumbPoll) return;
+  thumbPoll = setInterval(async () => {
+    const s = await jget("/api/status");
+    const running = s.running && s.phase === "thumbs";
+    $("#th-stop").style.display = running ? "" : "none";
+    $("#th-build").disabled = s.running;   // any job blocks starting another
+    if(running && s.progress && s.progress.total != null){
+      $("#th-prog").textContent =
+        `building… ${s.progress.done.toLocaleString()} / ${s.progress.total.toLocaleString()}` +
+        (s.progress.errors ? ` · ${s.progress.errors} errors` : "");
+    } else if(!s.running){
+      clearInterval(thumbPoll); thumbPoll = null;
+      $("#th-prog").textContent = s.error ? "✖ " + s.error : "✓ done";
+      loadThumbInfo();
+      setTimeout(() => { $("#th-prog").textContent = ""; }, 6000);
+    }
+  }, 1000);
+}
+
+$("#th-build").onclick = async () => {
+  const r = await jpost("/api/thumbs/start", {
+    size: 150, photos: $("#th-photos").checked, videos: $("#th-videos").checked});
+  if(r.error){ alert(r.error); return; }
+  $("#th-prog").textContent = "starting…";
+  pollThumbs();
+};
+$("#th-stop").onclick = () => jpost("/api/job/cancel", {});
+
+/* ---------- wiring ---------- */
+$("#f-go").onclick = () => { page = 1; load(); loadRecon(); };
+$("#f-q").addEventListener("keydown", e => { if(e.key === "Enter") $("#f-go").onclick(); });
+["#f-cat","#f-src","#f-sort","#f-per"].forEach(s =>
+  $(s).addEventListener("change", () => $("#f-go").onclick()));
+
+loadRecon(); load(); loadThumbInfo();
+// if a thumbs build is already running (e.g. page reload), pick it back up
+jget("/api/status").then(s => { if(s.running && s.phase === "thumbs") pollThumbs(); });
+</script>
+</body>
+</html>

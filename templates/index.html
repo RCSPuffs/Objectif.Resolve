@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Objectif.Resolve</title>
+<script>try{var t=localStorage.getItem("pcf-theme");if(t&&t!=="blueprint")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  /* Uses the shared --w-tight scale (style.css) — this page alone has the
+     fixed side date-panels (230px + 18px margin each) once the viewport
+     passes 1520px, so above that breakpoint the center column also needs
+     extra margin to clear them. Below 1520px the panels stack instead (see
+     style.css) and no extra margin is needed. */
+  .sheet { max-width: var(--w-tight); margin: 0 auto; padding: var(--sheet-pad); }
+  @media (min-width: 1521px) {
+    .sheet { max-width: min(1600px, calc(100vw - 560px)); }
+  }
+  /* tool-status pills */
+  .tool-pills { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: middle; }
+  .tool-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: var(--mono, monospace); font-size: 10.5px; font-weight: 500;
+    padding: 2px 9px 2px 8px; border-radius: 9999px; cursor: default;
+    border: 1px solid var(--panel-line); background: var(--input-bg);
+    color: var(--text-dim); line-height: 1.5; letter-spacing: 0.3px;
+    transition: border-color .3s, color .3s;
+  }
+  .pill-dot { font-size: 9px; }
+  .tool-pill.loading .pill-dot { color: var(--text-dim); }
+  .tool-pill.ok { border-color: var(--green); color: var(--green); }
+  .tool-pill.ok .pill-dot { color: var(--green); }
+  .tool-pill.missing { border-color: var(--red); color: var(--red); }
+  .tool-pill.missing .pill-dot { color: var(--red); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="masthead-left">
+      <span class="crosshair">✛</span>
+      <div>
+        <h1>OBJECTIF<span class="brand-dot">.</span>RESOLVE<span class="version-tag">v{{ version }}</span>
+          <span class="tool-pills">
+            <span class="tool-pill loading" id="pill-exiftool" title="Checking…">ExifTool <span class="pill-dot">●</span></span>
+            <span class="tool-pill loading" id="pill-ffmpeg"   title="Checking…">FFmpeg <span class="pill-dot">●</span></span>
+          </span>
+        </h1>
+        <p class="subtitle">Resolve decades of scattered, copied, and duplicated photos into one organized directory structure</p>
+      </div>
+    </div>
+    <div class="masthead-right">
+      <div class="stat"><span id="stat-total">{{ counts.total or 0 }}</span><label>files indexed</label></div>
+      <div class="stat"><span id="stat-unique">{{ counts.unique or 0 }}</span><label>unique</label></div>
+      <div class="stat"><span id="stat-duplicate">{{ counts.duplicate or 0 }}</span><label>exact dupes</label></div>
+      <div class="stat"><span id="stat-copied">{{ counts.copied or 0 }}</span><label>copied</label></div>
+    </div>
+  </header>
+
+  <div class="controls-bar project-bar" id="project-bar">
+    <div class="proj-picker" id="proj-picker">
+      <button class="proj-current" id="proj-current" onclick="toggleProjMenu(event)"
+              title="Switch project">
+        <span class="proj-icon">📁</span>
+        <span class="proj-label">Project</span>
+        <span class="proj-name" id="proj-name">{{ project }}</span>
+        <span class="proj-meta" id="proj-meta"></span>
+        <span class="proj-caret">▾</span>
+      </button>
+      <div class="proj-menu hidden" id="proj-menu">
+        <div class="proj-menu-title">Projects</div>
+        <div class="proj-menu-list" id="proj-menu-list"></div>
+        <div class="proj-menu-foot">
+          <button class="btn btn-small" onclick="createProject()">+ New project</button>
+          <button class="btn btn-small" onclick="importProject()">Import snapshot…</button>
+        </div>
+      </div>
+    </div>
+    <div class="proj-actions">
+      <button class="btn btn-small" onclick="renameProject()" title="Rename the current project">✎ Rename</button>
+      <button class="btn btn-small" onclick="saveSnapshot()" title="Save a consistent copy of this project's database as a restore point">💾 Snapshot</button>
+      <button class="btn btn-small" onclick="downloadLog()" title="Download this project's complete console history (run.log)">⬇ Log</button>
+      <a class="info" href="/help#projects" title="Projects & snapshots — open the guide">ⓘ</a>
+    </div>
+  </div>
+
+  <div id="job-banner" class="job-banner hidden">
+    <span class="pulse-dot"></span>
+    <span id="job-banner-text">running…</span>
+    <span id="job-current" class="job-current"></span>
+    <div class="job-progress-track"><div id="job-progress-bar" class="job-progress-bar"></div></div>
+    <button class="btn btn-small btn-stop" onclick="cancelJob()">■ Stop</button>
+  </div>
+
+  <div class="controls-bar">
+    <label class="inline-label" style="margin:0;">Worker threads
+      <select id="workers" onchange="saveWorkers()">
+        {% for n in [2,4,6,8,12,16,24] %}
+        <option value="{{ n }}" {{ 'selected' if n == workers else '' }}>{{ n }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <span class="controls-hint">SSD/NVMe: 8–16 · spinning / external / network: 2–4
+      <a class="info" href="/help#workers" title="Worker threads & speed — open the guide">ⓘ</a></span>
+    <label class="inline-label" style="margin:0;">Theme
+      <select id="theme-select" onchange="applyTheme(this.value)">
+        <option value="blueprint">Blueprint</option>
+        <option value="darkroom">Darkroom</option>
+        <option value="phosphor">Phosphor</option>
+        <option value="gallery">Gallery (light)</option>
+        <option value="midnight">Midnight</option>
+      </select>
+    </label>
+    <button class="btn btn-small" onclick="toggleConsole()" id="console-toggle">Show console</button>
+    <a class="btn btn-small" href="/help">? Help &amp; guide</a>
+  </div>
+
+  <div id="console" class="console hidden"></div>
+
+  <div class="auto-bar">
+    <button class="btn btn-primary btn-auto" onclick="startAuto()">⚡ Auto Run — steps 01–04</button>
+    <button class="btn btn-resume btn-auto hidden" id="resume-auto" onclick="resumeAuto()">⏵ Resume Auto Run</button>
+    <span class="controls-hint">Runs steps 01–04, then stops before anything is copied. Safe to stop anytime.
+      <a class="info" href="/help#autorun" title="Auto Run — open the guide">ⓘ</a></span>
+  </div>
+
+  <!-- PHOTO dates: fixed to the LEFT edge of the page -->
+  <aside id="sb-photo" class="date-sidebar sb-left hidden">
+    <div class="date-sidebar-head">
+      <span>📷 PHOTOS — DATES</span>
+      <span id="sb-photo-total" class="date-sidebar-total">0</span>
+    </div>
+    <div id="sb-photo-legend" class="sb-legend hidden"></div>
+    <div id="sb-photo-body" class="date-sidebar-body"></div>
+  </aside>
+
+  <!-- VIDEO dates: fixed to the RIGHT edge of the page -->
+  <aside id="sb-video" class="date-sidebar sb-right hidden">
+    <div class="date-sidebar-head">
+      <span>🎬 VIDEOS — DATES</span>
+      <span id="sb-video-total" class="date-sidebar-total">0</span>
+    </div>
+    <div id="sb-video-legend" class="sb-legend hidden"></div>
+    <div id="sb-video-body" class="date-sidebar-body"></div>
+  </aside>
+
+  <main class="pipeline">
+
+    <!-- STEP 1 -->
+    <section class="step" id="step-1">
+      <div class="step-num">01</div>
+      <div class="step-body">
+        <h2>Source directories <span class="chip chip-pending" id="chip-index">pending</span>
+          <a class="info" href="/help#step1" title="Source directories — open the guide">ⓘ</a>
+          <button class="btn btn-small btn-reset" onclick="resetStep('index','Source directories & indexing')" title="Wipe the index and start Step 1 over — resets every step after it too">↺ Reset</button></h2>
+        <p class="hint">One folder per line — subfolders are scanned automatically.</p>
+        <textarea id="dirs-input" placeholder="C:\Users\you\Pictures&#10;D:\Backups\OldPhone&#10;E:\GooglePhotosTakeout"></textarea>
+        <button class="btn" onclick="addDirectories()">Add directories</button>
+        <ul id="dirs-list" class="dirs-list">
+          {% for d in source_dirs %}<li>{{ d }}</li>{% endfor %}
+        </ul>
+        <button class="btn btn-primary" onclick="startPhase('index')">▶ Run indexing</button>
+        <button class="btn btn-resume hidden" id="resume-index" onclick="startPhase('index')">⏵ Resume indexing</button>
+        <p class="result-line metrics" id="m-index"></p>
+        <div id="index-stats" class="stats-panel {{ '' if stats.total_count else 'hidden' }}">
+          <div class="stat-box"><span id="s-photos">{{ '{:,}'.format(stats.photo.count) }}</span><label>photos</label></div>
+          <div class="stat-box"><span id="s-videos">{{ '{:,}'.format(stats.video.count) }}</span><label>videos</label></div>
+          <div class="stat-box"><span id="s-size">{{ '%.1f'|format(stats.total_bytes / 1e9) }} GB</span><label>total size</label></div>
+          <div class="stat-box"><span id="s-errors">{{ stats.errors }}</span><label>unreadable</label></div>
+        </div>
+        <div id="ext-index-wrap" class="ext-wrap hidden">
+          <div class="ext-title">Indexed by file type</div>
+          <div id="ext-index" class="ext-grid"></div>
+        </div>
+        <div id="ext-ignored-wrap" class="ext-wrap hidden">
+          <div class="ext-title">Ignored file types — <b id="ignored-total">0</b> non-media files seen but not indexed
+            <a class="info" href="/help#step1" title="Why these are listed — open the guide">ⓘ</a></div>
+          <div id="ext-ignored" class="ext-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2 -->
+    <section class="step" id="step-2">
+      <div class="step-num">02</div>
+      <div class="step-body">
+        <h2>Find exact duplicates <span class="chip chip-pending" id="chip-exact_dedupe">pending</span>
+          <a class="info" href="/help#step2" title="Exact duplicates & large videos — open the guide">ⓘ</a>
+          <button class="btn btn-small btn-reset" onclick="resetStep('exact_dedupe','Exact duplicates')" title="Redo exact-duplicate detection — resets every step after it too">↺ Reset</button></h2>
+        <p class="hint">Only byte-identical files are grouped. <b>Nothing is deleted or moved</b> — copies are flagged so they aren't re-copied.</p>
+        <button class="btn btn-primary" onclick="startPhase('exact_dedupe')">▶ Find exact duplicates</button>
+        <button class="btn btn-resume hidden" id="resume-exact_dedupe" onclick="startPhase('exact_dedupe')">⏵ Resume dedupe</button>
+        <label class="inline-label" style="margin-top:12px;">Skip full-hashing videos larger than
+          <input type="number" id="video-limit" value="{{ video_limit }}" min="0" step="0.5" style="width:70px;" onchange="saveVideoLimit()"> GB
+          <span class="dim">(0 = hash everything)</span>
+          <a class="info" href="/help#step2" title="How the large-video cap works — open the guide">ⓘ</a>
+        </label>
+        <p class="result-line">Unique: <b id="r-unique">{{ counts.unique or 0 }}</b> · Redundant copies flagged (kept on disk): <b id="r-dup">{{ counts.duplicate or 0 }}</b> · Reclaimable: <b id="r-reclaim">0 GB</b> · Large videos parked: <b id="r-parked">{{ counts.oversize or 0 }}</b></p>
+        <p class="result-line metrics" id="m-exact_dedupe"></p>
+        <div id="ext-hash-wrap" class="ext-wrap hidden">
+          <div class="ext-title">Hashed by file type <span class="dim">(cumulative)</span></div>
+          <div class="ext-stage"><span class="ext-stage-label">quick-scan</span><div id="ext-hash-quick" class="ext-grid"></div></div>
+          <div class="ext-stage"><span class="ext-stage-label">full-hash</span><div id="ext-hash-full" class="ext-grid"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3 -->
+    <section class="step" id="step-3">
+      <div class="step-num">03</div>
+      <div class="step-body">
+        <h2>Resolve dates <span class="chip chip-pending" id="chip-dates">pending</span>
+          <a class="info" href="/help#step3" title="How dates are resolved — open the guide">ⓘ</a>
+          <button class="btn btn-small btn-reset" onclick="resetStep('dates','Resolve dates')" title="Redo date resolution — discards manual date reviews too, and resets every step after it">↺ Reset</button></h2>
+        <p class="hint">Highest confidence first: EXIF → Takeout <code>.json</code> → filename → filesystem date.</p>
+        <button class="btn btn-primary" onclick="startPhase('dates')">▶ Resolve dates</button>
+        <button class="btn btn-resume hidden" id="resume-dates" onclick="startPhase('dates')">⏵ Resume dates</button>
+        <p class="result-line">
+          High confidence (EXIF / JSON): <b id="r-date-exif">{{ (counts.date_exif or 0) + (counts.date_json or 0) }}</b> ·
+          Medium (filename): <b id="r-date-filename">{{ counts.date_filename or 0 }}</b> ·
+          Low (filesystem/none): <b id="r-date-low">{{ (counts.date_filesystem or 0) + (counts.date_none or 0) }}</b>
+        </p>
+        <p class="result-line metrics" id="m-dates"></p>
+        <button class="btn btn-small" onclick="loadHistogram()">Show breakdown by year / month ▾</button>
+        <div id="histogram" class="histogram hidden"></div>
+      </div>
+    </section>
+
+    <!-- STEP 4 -->
+    <section class="step" id="step-4">
+      <div class="step-num">04</div>
+      <div class="step-body">
+        <h2>Near-duplicate scan <span class="chip chip-pending" id="chip-near_dup">pending</span>
+          <a class="info" href="/help#step4" title="Near-duplicate scan — open the guide">ⓘ</a>
+          <button class="btn btn-small btn-reset" onclick="resetStep('near_dup','Near-duplicate scan')" title="Redo the near-duplicate scan — discards reviewed group decisions too, and resets Copy">↺ Reset</button></h2>
+        <p class="hint">Finds visually similar photos across the <b>whole library</b>. Every member is kept unless you skip it in review.</p>
+        <label class="inline-label">Sensitivity
+          <select id="near-dup-threshold">
+            <option value="4">Strict — only very close matches</option>
+            <option value="8" selected>Balanced</option>
+            <option value="12">Loose — catch more, risk false groups</option>
+          </select>
+        </label>
+        <button class="btn btn-primary" onclick="startNearDup()">▶ Scan for near-duplicates</button>
+        <button class="btn btn-resume hidden" id="resume-near_dup" onclick="startPhase('near_dup')">⏵ Resume scan</button>
+        <p class="result-line">Groups found: <b id="r-groups">{{ counts.near_dup_groups or 0 }}</b></p>
+        <p class="result-line metrics" id="m-near_dup"></p>
+      </div>
+    </section>
+
+    <!-- STEP 5 -->
+    <section class="step" id="step-5">
+      <div class="step-num">05</div>
+      <div class="step-body">
+        <h2>Review
+          <a class="info" href="/help#step5" title="Review — open the guide">ⓘ</a></h2>
+        <p class="hint">Progress saves instantly on every click — leave and come back any time.</p>
+        <div class="review-cards">
+          <a class="review-card" href="/review/dates">
+            <div class="rc-title">📅 Uncertain dates</div>
+            <div class="rc-sub">Accept or fix filename-guessed and filesystem-fallback dates.</div>
+            <div class="rc-count"><b id="rc-dates-done">{{ review.dates_done }}</b> / <span id="rc-dates-total">{{ review.dates_total }}</span> reviewed</div>
+            <div class="rc-bar"><div class="rc-bar-fill" id="rc-dates-bar"></div></div>
+          </a>
+          <a class="review-card" href="/review/dups">
+            <div class="rc-title">🖼 Near-duplicate groups</div>
+            <div class="rc-sub">Pick what to keep from each group — biggest file always on the left.</div>
+            <div class="rc-count"><b id="rc-dups-done">{{ review.dup_groups_done }}</b> / <span id="rc-dups-total">{{ review.dup_groups_total }}</span> groups decided</div>
+            <div class="rc-bar"><div class="rc-bar-fill" id="rc-dups-bar"></div></div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 6 -->
+    <section class="step" id="step-6">
+      <div class="step-num">06</div>
+      <div class="step-body">
+        <h2>Verification tree <span class="chip">optional</span>
+          <a class="info" href="/help#step6" title="Verification tree — open the guide">ⓘ</a></h2>
+        <p class="hint">The paranoia check before anything is written — every file to be copied, with every original behind it.</p>
+        <div class="review-cards">
+          <a class="review-card" href="/verify">
+            <div class="rc-title">🌳 Open the verification tree</div>
+            <div class="rc-sub">Exactly what will be copied — inspect, adjust, and reconcile the math.</div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 7 -->
+    <section class="step" id="step-7">
+      <div class="step-num">07</div>
+      <div class="step-body">
+        <h2>Copy to sorted structure <span class="chip chip-pending" id="chip-copy">pending</span>
+          <a class="info" href="/help#step7" title="Copy — open the guide">ⓘ</a>
+          <button class="btn btn-small btn-reset" onclick="resetStep('copy','Copy to sorted structure')" title="Mark all files as not-copied so you can re-run Copy — files already written to your output folder are NOT deleted">↺ Reset</button></h2>
+        <p class="hint">Copies (never moves) into <code>Photos/YYYY/MM</code> and <code>Videos/YYYY/MM</code>. A manifest CSV logs every decision.</p>
+        <input id="output-dir" type="text" placeholder="C:\Users\you\SortedPhotos" value="{{ output_dir }}">
+
+        <div class="stamp-opts" style="margin:10px 0 6px">
+          <div style="font-size:13px;color:var(--text-dim);margin-bottom:4px">
+            <b>Where each file's date came from</b> — click a group to inspect it:
+            <a class="info" href="/help#step7" title="Date sources — open the guide">ⓘ</a>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px 8px;margin:4px 0 10px">
+            {% for key, label in [('exif','EXIF / embedded'), ('json','Takeout .json'),
+                ('filename','from filename'), ('filesystem','filesystem date'),
+                ('manual','set in review'), ('none','no date')] %}
+            {% set b = breakdown[key] %}
+            <a class="btn btn-small" href="/browse/source/{{ key }}"
+               title="view every file whose date came from this source"
+               style="font-family:var(--mono)">{{ label }}:
+              <b>{{ '{:,}'.format(b.pending) }}</b>{% if b.copied %} <span style="color:var(--text-dim)">(+{{ '{:,}'.format(b.copied) }} copied)</span>{% endif %}</a>
+            {% endfor %}
+          </div>
+
+          <div style="font-size:13px;color:var(--text-dim);margin-bottom:4px">
+            <b>Embed assigned dates into the copies</b> — originals are never modified:
+            <a class="info" href="/help#step7" title="Date embedding — open the guide">ⓘ</a>
+          </div>
+          {% for key, label, note in [
+              ('json', 'Google Takeout .json sidecar date', ''),
+              ('filename', 'Date parsed from the filename', 'e.g. IMG_20180304'),
+              ('filesystem', 'Filesystem modified time', 'lowest confidence'),
+              ('manual', 'Dates you set in the review screen', '')] %}
+          <label style="display:flex;gap:7px;align-items:baseline;font-size:13px;margin:2px 0">
+            <input type="checkbox" class="stamp-src" value="{{ key }}"
+                   {{ 'checked' if key in stamp_sources }} onchange="saveStampSources()">
+            <span>{{ label }}
+              <span style="font-family:var(--mono);color:var(--blue-bright)">— {{ '{:,}'.format(breakdown[key].pending) }} files</span>
+              {% if note %} <span style="color:var(--text-dim)">· {{ note }}</span>{% endif %}</span>
+          </label>
+          {% endfor %}
+
+          <div style="font-size:13px;color:var(--text-dim);margin:10px 0 4px">
+            <b>Takeout .json extras</b> — for the
+            <span style="font-family:var(--mono);color:var(--blue-bright)">{{ '{:,}'.format(breakdown['json'].pending) }}</span>
+            sidecar-dated files above:
+            <a class="info" href="/help#step7" title="Takeout .json extras — open the guide">ⓘ</a>
+          </div>
+          <label style="display:flex;gap:7px;align-items:baseline;font-size:13px;margin:2px 0">
+            <input type="checkbox" id="opt-json-meta" {{ 'checked' if json_full_meta }}
+                   onchange="saveCopyOpts()">
+            <span>Embed the sidecar's <b>full metadata</b>
+              <span style="color:var(--text-dim)">— GPS, description, people tags</span></span>
+          </label>
+          <label style="display:flex;gap:7px;align-items:baseline;font-size:13px;margin:2px 0">
+            <input type="checkbox" id="opt-json-copy" {{ 'checked' if copy_sidecars }}
+                   onchange="saveCopyOpts()">
+            <span>Copy the <code>.json</code> sidecar itself alongside the photo</span>
+          </label>
+        </div>
+        <button class="btn btn-primary" onclick="startCopy()">▶ Copy files</button>
+        <button class="btn btn-resume hidden" id="resume-copy" onclick="startCopy(true)">⏵ Resume copy</button>
+        <p class="result-line">Copied: <b id="r-copied">{{ counts.copied or 0 }}</b></p>
+        <p class="result-line metrics" id="m-copy"></p>
+      </div>
+    </section>
+
+  </main>
+</div>
+<script src="/static/app.js"></script>
+<script>
+fetch("/api/tools/status").then(r=>r.json()).then(d=>{
+  for(const [name,info] of Object.entries(d)){
+    const el=document.getElementById("pill-"+name);
+    if(!el)continue;
+    el.classList.remove("loading");
+    if(info.found){
+      el.classList.add("ok");
+      el.title=name+" detected — "+info.path;
+    }else{
+      el.classList.add("missing");
+      el.title=name+" not found on PATH — see Help → Installing ExifTool & FFmpeg";
+    }
+  }
+}).catch(()=>{
+  document.querySelectorAll(".tool-pill.loading").forEach(el=>{
+    el.classList.remove("loading");
+    el.classList.add("missing");
+    el.title="Could not check tool status";
+  });
+});
+</script>
+</body>
+</html>

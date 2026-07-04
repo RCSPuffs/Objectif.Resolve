@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+# v0.9.9.1+: all per-project data (databases, thumbnails, run logs) lives here
+projects/
+# pre-0.9.9.1 layout — kept in case of an old checkout that hasn't upgraded yet
+organizer.db
+organizer.db-wal
+organizer.db-shm
+Thumbnails/
+*.zip
+.venv/
+venv/

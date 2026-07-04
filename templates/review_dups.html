@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Near-Duplicates — Objectif.Resolve</title>
+<script>try{var t=localStorage.getItem("pcf-theme");if(t&&t!=="blueprint")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  /* This page is a reflowing thumbnail grid (dup-thumb tiles are fixed-width
+     and flex-wrap already) — the shared --w-medium sheet width (style.css)
+     just lets more tiles sit per row on a big screen instead of wrapping
+     into a tall, narrow column. No local override needed here anymore. */
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="masthead-left">
+      <span class="crosshair">✛</span>
+      <div>
+        <h1>NEAR-DUPLICATES</h1>
+        <p class="subtitle">Pick survivors — <b id="hdr-done">{{ rc.dup_groups_done }}</b> / {{ rc.dup_groups_total }} groups decided</p>
+      </div>
+    </div>
+    <div class="masthead-right">
+      <a class="btn" href="/">← Back to pipeline</a>
+    </div>
+  </header>
+
+  <main class="pipeline">
+    <section class="step">
+      <div class="step-body" style="width:100%">
+        <p class="hint">
+          Everything starts as <i>keep</i> — uncheck what you don't want copied.
+          <b>Click / shift-click</b> headers (or a #range below) for bulk actions.
+          <a class="info" href="/help#step5" title="Reviewing near-duplicate groups — open the guide">ⓘ</a>
+        </p>
+
+        <form class="rd-filters" method="get" action="/review/dups">
+          <label>Groups per page
+            <select name="per" onchange="this.form.submit()">
+              {% for n in [50, 100, 200, 500] %}
+              <option value="{{ n }}" {{ 'selected' if per==n }}>{{ n }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="rd-check">
+            <input type="checkbox" name="hide_done" value="1"
+                   {{ 'checked' if hide_done }} onchange="this.form.submit()">
+            hide decided groups
+          </label>
+          <span class="dim">{{ visible_groups }} of {{ total_groups }} groups shown · page {{ page }} of {{ pages }}</span>
+          <span class="rd-pager">
+            {% if page > 1 %}<a class="btn btn-small" href="?page={{ page-1 }}&per={{ per }}&hide_done={{ 1 if hide_done else 0 }}">← Prev</a>{% endif %}
+            {% if page < pages %}<a class="btn btn-small" href="?page={{ page+1 }}&per={{ per }}&hide_done={{ 1 if hide_done else 0 }}">Next →</a>{% endif %}
+          </span>
+        </form>
+
+        <div class="bulk-bar">
+          <span><b id="sel-count">0</b> groups selected</span>
+          <span class="dim">or range #</span>
+          <input type="number" class="range-input" id="range-from" min="1" placeholder="from">
+          <span class="dim">–</span>
+          <input type="number" class="range-input" id="range-to" min="1" placeholder="to">
+          <span class="bulk-actions">
+            <button class="btn btn-primary btn-small" onclick="applyBulk('keep_biggest')">★ Keep biggest</button>
+            <button class="btn btn-small" onclick="applyBulk('keep_two')">★★ Keep 2 biggest</button>
+            <button class="btn btn-small" onclick="applyBulk('keep_all')">Keep all</button>
+            <button class="btn btn-small" onclick="markBulk(true)">✓ Mark decided</button>
+            <button class="btn btn-small" onclick="markBulk(false)">↩ Not decided</button>
+            <button class="btn btn-small" onclick="selectAllGroups(false)">Clear selection</button>
+          </span>
+          <span class="dim" id="bulk-msg"></span>
+        </div>
+
+        {% if groups %}
+        {% for g in groups %}
+        {% set mem = members[g.gid] %}
+        <div class="dup-group {{ 'is-decided' if g.reviewed }}" data-gid="{{ g.gid }}" data-ordinal="{{ g.ordinal }}">
+          <div class="dup-group-label dup-group-head">
+            <input type="checkbox" class="group-cb" onclick="event.stopPropagation()">
+            <span class="dup-ordinal">#{{ g.ordinal }}</span>
+            <span>{{ mem|length }} files</span>
+            <span class="dup-decided-badge">{{ '✓ decided' if g.reviewed }}</span>
+            <span class="dup-group-btns">
+              <button class="btn btn-small" onclick="event.stopPropagation(); applyGroup({{ g.gid }}, 'keep_biggest', this)">★ Keep biggest</button>
+              <button class="btn btn-small" onclick="event.stopPropagation(); applyGroup({{ g.gid }}, 'keep_two', this)">★★ Keep 2</button>
+              <button class="btn btn-small" onclick="event.stopPropagation(); applyGroup({{ g.gid }}, 'keep_all', this)">Keep all</button>
+              <button class="btn btn-small" title="toggle the decided bookmark without changing any keep/skip"
+                      onclick="event.stopPropagation(); toggleDecided({{ g.gid }}, this)">✓ Decided</button>
+            </span>
+          </div>
+          <div class="dup-thumbs">
+            {% for m in mem %}
+            <div class="dup-thumb {{ 'is-skip' if m.near_dup_decision == 'skip' else '' }}" data-id="{{ m.id }}">
+              <img src="/api/thumbnail/{{ m.id }}" loading="lazy">
+              <span class="dup-thumb-name" title="{{ m.path }}">{{ m.path.split('\\')[-1].split('/')[-1] }}</span>
+              <span class="dup-thumb-meta">
+                {% if m.size >= 1048576 %}{{ (m.size / 1048576) | round(1) }} MB{% else %}{{ (m.size / 1024) | round(0) | int }} KB{% endif %}
+                {% if loop.first %}<span class="dup-biggest">· biggest</span>{% endif %}
+              </span>
+              <label class="dup-keep-row" onclick="event.stopPropagation()">
+                <input type="checkbox" onchange="setNearDup(this)"
+                       {{ 'checked' if m.near_dup_decision != 'skip' else '' }}>
+                <span class="dup-thumb-check">keep</span>
+              </label>
+              <button class="btn btn-small btn-loc" title="Open file location"
+                      onclick="event.stopPropagation(); openLocation({{ m.id }}, this)">📂 Open location</button>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="empty">No groups match — either everything's decided (hide filter is on) or the near-duplicate scan hasn't run yet.</p>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+async function postJSON(url, body) {
+  const res = await fetch(url, { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body) });
+  return res.json();
+}
+
+/* ---------- group selection with shift-click ---------- */
+const groupEls = Array.from(document.querySelectorAll(".dup-group"));
+let lastClicked = null;
+
+function setGroupSel(el, on) {
+  el.classList.toggle("is-selected", on);
+  el.querySelector(".group-cb").checked = on;
+}
+function refreshSelCount() {
+  document.getElementById("sel-count").textContent =
+    document.querySelectorAll(".dup-group.is-selected").length;
+}
+groupEls.forEach((el, idx) => {
+  const head = el.querySelector(".dup-group-head");
+  const handler = (e, fromCb) => {
+    let turnOn;
+    if (fromCb) {
+      turnOn = el.querySelector(".group-cb").checked;
+      el.classList.toggle("is-selected", turnOn);
+    } else {
+      turnOn = !el.classList.contains("is-selected");
+      setGroupSel(el, turnOn);
+    }
+    if (e.shiftKey && lastClicked !== null) {
+      const [a, b] = [Math.min(lastClicked, idx), Math.max(lastClicked, idx)];
+      for (let i = a; i <= b; i++) setGroupSel(groupEls[i], turnOn);
+      window.getSelection && window.getSelection().removeAllRanges();
+    }
+    lastClicked = idx;
+    refreshSelCount();
+  };
+  head.addEventListener("click", (e) => {
+    if (e.target.closest("button")) return;
+    if (e.target.classList.contains("group-cb")) { handler(e, true); return; }
+    handler(e, false);
+  });
+});
+function selectAllGroups(on) {
+  groupEls.forEach(el => setGroupSel(el, on));
+  lastClicked = null;
+  refreshSelCount();
+}
+
+/* ---------- apply decisions ---------- */
+function paintGroup(el, action) {
+  // Mirror the server's decision locally: thumbs are already ordered
+  // biggest-first, so 'first N keep, rest skip' maps 1:1.
+  const keepN = action === "keep_biggest" ? 1 : action === "keep_two" ? 2 : Infinity;
+  el.querySelectorAll(".dup-thumb").forEach((t, i) => {
+    const keep = i < keepN;
+    t.classList.toggle("is-skip", !keep);
+    t.querySelector(".dup-keep-row input").checked = keep;
+  });
+  el.classList.add("is-decided");
+  const badge = el.querySelector(".dup-decided-badge");
+  if (badge) badge.textContent = "✓ decided";
+}
+
+function paintDecided(el, on) {
+  el.classList.toggle("is-decided", on);
+  const badge = el.querySelector(".dup-decided-badge");
+  if (badge) badge.textContent = on ? "✓ decided" : "";
+}
+
+async function toggleDecided(gid, btn) {
+  const el = document.querySelector('.dup-group[data-gid="' + gid + '"]');
+  const on = !el.classList.contains("is-decided");
+  const res = await postJSON("/api/review/dups/mark", { group_ids: [gid], decided: on });
+  if (!res.ok) { alert(res.error || "Failed."); return; }
+  paintDecided(el, on);
+  document.getElementById("hdr-done").textContent = res.review.dup_groups_done;
+}
+
+async function markBulk(decided) {
+  const selected = Array.from(document.querySelectorAll(".dup-group.is-selected"));
+  const from = parseInt(document.getElementById("range-from").value);
+  const to = parseInt(document.getElementById("range-to").value);
+  const msg = document.getElementById("bulk-msg");
+
+  let body;
+  if (selected.length) {
+    body = { decided, group_ids: selected.map(el => parseInt(el.dataset.gid)) };
+  } else if (from >= 1 && to >= from) {
+    body = { decided, range: { from, to } };
+  } else {
+    msg.textContent = "Select groups (shift-click) or enter a #range first.";
+    return;
+  }
+  msg.textContent = "Marking…";
+  const res = await postJSON("/api/review/dups/mark", body);
+  if (!res.ok) { msg.textContent = res.error || "Failed."; return; }
+
+  if (selected.length) {
+    selected.forEach(el => { paintDecided(el, decided); setGroupSel(el, false); });
+  } else {
+    groupEls.forEach(el => {
+      const o = parseInt(el.dataset.ordinal);
+      if (o >= from && o <= to) paintDecided(el, decided);
+    });
+  }
+  document.getElementById("hdr-done").textContent = res.review.dup_groups_done;
+  msg.textContent = (decided ? "✓ Marked " : "↩ Unmarked ") + res.groups +
+    " group" + (res.groups === 1 ? "" : "s") + " decided";
+  refreshSelCount();
+}
+
+async function applyGroup(gid, action, btn) {
+  const res = await postJSON("/api/review/dups/apply", { action, group_ids: [gid] });
+  if (!res.ok) { alert(res.error || "Failed."); return; }
+  paintGroup(document.querySelector('.dup-group[data-gid="' + gid + '"]'), action);
+  document.getElementById("hdr-done").textContent = res.review.dup_groups_done;
+}
+
+async function applyBulk(action) {
+  const selected = Array.from(document.querySelectorAll(".dup-group.is-selected"));
+  const from = parseInt(document.getElementById("range-from").value);
+  const to = parseInt(document.getElementById("range-to").value);
+  const msg = document.getElementById("bulk-msg");
+
+  let body;
+  if (selected.length) {
+    body = { action, group_ids: selected.map(el => parseInt(el.dataset.gid)) };
+  } else if (from >= 1 && to >= from) {
+    body = { action, range: { from, to } };
+  } else {
+    msg.textContent = "Select groups (shift-click) or enter a #range first.";
+    return;
+  }
+  msg.textContent = "Applying…";
+  const res = await postJSON("/api/review/dups/apply", body);
+  if (!res.ok) { msg.textContent = res.error || "Failed."; return; }
+
+  if (selected.length) {
+    selected.forEach(el => { paintGroup(el, action); setGroupSel(el, false); });
+  } else {
+    // Range may span pages — repaint whatever part of it is on this page.
+    groupEls.forEach(el => {
+      const o = parseInt(el.dataset.ordinal);
+      if (o >= from && o <= to) paintGroup(el, action);
+    });
+  }
+  document.getElementById("hdr-done").textContent = res.review.dup_groups_done;
+  msg.textContent = "✓ Applied to " + res.groups + " group" + (res.groups === 1 ? "" : "s");
+  refreshSelCount();
+}
+
+/* ---------- per-file toggles ---------- */
+async function setNearDup(cb) {
+  // Send explicit decisions for the WHOLE group so it counts as decided.
+  const groupEl = cb.closest(".dup-group");
+  const decisions = {};
+  groupEl.querySelectorAll(".dup-thumb").forEach(t => {
+    decisions[t.dataset.id] =
+      t.querySelector(".dup-keep-row input").checked ? "keep" : "skip";
+  });
+  cb.closest(".dup-thumb").classList.toggle("is-skip", !cb.checked);
+  const res = await postJSON("/api/review/near_dup", { decisions });
+  groupEl.classList.add("is-decided");
+  const badge = groupEl.querySelector(".dup-decided-badge");
+  if (badge) badge.textContent = "✓ decided";
+  if (res.review) document.getElementById("hdr-done").textContent = res.review.dup_groups_done;
+}
+
+async function openLocation(id, btn) {
+  const res = await postJSON("/api/open_location", { id });
+  if (!res.ok) alert(res.error || "Couldn't open the file location.");
+}
+</script>
+</body>
+</html>

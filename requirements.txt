@@ -1,0 +1,8 @@
+Flask>=3.0
+PyExifTool>=0.5.6
+Pillow>=10.0
+imagehash>=4.3
+pillow-heif>=0.15
+# exiftool and ffmpeg are standalone programs, not Python packages, so they
+# can't be listed here. On Windows the app auto-downloads both into ./tools/
+# on first run — see the in-app Help page (or README) for manual installs.

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Uncertain Dates — Objectif.Resolve</title>
+<script>try{var t=localStorage.getItem("pcf-theme");if(t&&t!=="blueprint")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  /* .sheet width now comes from the shared --w-medium scale in style.css —
+     no local override needed; keep this file's only real deviation. */
+  .path-cell { max-width: min(900px, 42vw); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div class="masthead-left">
+      <span class="crosshair">✛</span>
+      <div>
+        <h1>UNCERTAIN DATES</h1>
+        <p class="subtitle">Accept or fix dates that didn't come from EXIF — <b id="hdr-done">{{ rc.dates_done }}</b> / {{ rc.dates_total }} reviewed</p>
+      </div>
+    </div>
+    <div class="masthead-right">
+      <a class="btn" href="/">← Back to pipeline</a>
+    </div>
+  </header>
+
+  <main class="pipeline">
+    <section class="step">
+      <div class="step-body" style="width:100%">
+        <p class="hint">
+          <b>Click a row, shift-click another</b> to select a range, then
+          <b>Accept proposed dates</b>. Everything saves instantly.
+          <a class="info" href="/help#step5" title="Reviewing dates — open the guide">ⓘ</a>
+        </p>
+
+        <form class="rd-filters" method="get" action="/review/dates">
+          <label>Show
+            <select name="conf" onchange="this.form.submit()">
+              <option value="all"    {{ 'selected' if conf=='all' }}>all sources</option>
+              <option value="medium" {{ 'selected' if conf=='medium' }}>filename guesses (medium)</option>
+              <option value="low"    {{ 'selected' if conf=='low' }}>filesystem fallbacks (low)</option>
+            </select>
+          </label>
+          <label>Per page
+            <select name="per" onchange="this.form.submit()">
+              {% for n in [200, 500, 1000, 2000, 5000] %}
+              <option value="{{ n }}" {{ 'selected' if per==n }}>{{ n }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="rd-check">
+            <input type="checkbox" name="hide_done" value="1"
+                   {{ 'checked' if hide_done }} onchange="this.form.submit()">
+            hide reviewed
+          </label>
+          <span class="dim">{{ filtered_total }} files match · page {{ page }} of {{ pages }}</span>
+          <span class="rd-pager">
+            {% if page > 1 %}<a class="btn btn-small" href="?page={{ page-1 }}&per={{ per }}&conf={{ conf }}&hide_done={{ 1 if hide_done else 0 }}">← Prev</a>{% endif %}
+            {% if page < pages %}<a class="btn btn-small" href="?page={{ page+1 }}&per={{ per }}&conf={{ conf }}&hide_done={{ 1 if hide_done else 0 }}">Next →</a>{% endif %}
+          </span>
+        </form>
+
+        <div class="bulk-bar" id="bulk-bar">
+          <span><b id="sel-count">0</b> selected</span>
+          <button class="btn btn-small" onclick="selectAllOnPage(true)">Select page</button>
+          <button class="btn btn-small" onclick="selectAllOnPage(false)">Clear</button>
+          <button class="btn btn-primary" id="btn-accept" onclick="acceptSelected()" disabled>
+            ✓ Accept proposed dates for selected
+          </button>
+          <span class="dim">shift-click selects a range</span>
+        </div>
+
+        {% if rows %}
+        <table class="review-table" id="rd-table">
+          <thead><tr>
+            <th class="rd-cb"><input type="checkbox" id="cb-all" onclick="selectAllOnPage(this.checked)"></th>
+            <th>File</th><th>Confidence</th><th>Source</th><th>Proposed date</th><th></th><th></th>
+          </tr></thead>
+          <tbody>
+            {% for f in rows %}
+            <tr data-id="{{ f.id }}" class="rd-row {{ 'is-reviewed' if f.date_reviewed }}">
+              <td class="rd-cb"><input type="checkbox" class="row-cb"></td>
+              <td class="path-cell" title="{{ f.path }}">{{ f.path.split('\\')[-1].split('/')[-1] }}</td>
+              <td><span class="pill pill-{{ f.date_confidence }}">{{ f.date_confidence }}</span></td>
+              <td class="dim">{{ f.date_source or 'none' }}</td>
+              <td><input type="date" class="date-input" value="{{ f.resolved_date or '' }}"
+                         onclick="event.stopPropagation()"></td>
+              <td><button class="btn btn-small" onclick="event.stopPropagation(); saveDate({{ f.id }}, this)">Save</button></td>
+              <td class="rd-flag">{{ '✓' if f.date_reviewed }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="empty">Nothing matches this filter — either everything's reviewed (nice) or dates haven't been resolved yet.</p>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+async function postJSON(url, body) {
+  const res = await fetch(url, { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body) });
+  return res.json();
+}
+
+/* ---------- selection with shift-click ranges ---------- */
+const rows = Array.from(document.querySelectorAll(".rd-row"));
+let lastClicked = null;
+
+function setSel(row, on) {
+  row.classList.toggle("is-selected", on);
+  row.querySelector(".row-cb").checked = on;
+}
+
+function refreshBulkBar() {
+  const n = document.querySelectorAll(".rd-row.is-selected").length;
+  document.getElementById("sel-count").textContent = n;
+  document.getElementById("btn-accept").disabled = n === 0;
+}
+
+rows.forEach((row, idx) => {
+  row.addEventListener("click", (e) => {
+    if (e.target.closest("button, input[type=date]")) return;
+    const cb = row.querySelector(".row-cb");
+    let turnOn;
+    if (e.target === cb) {
+      turnOn = cb.checked;                       // checkbox already flipped
+      row.classList.toggle("is-selected", turnOn);
+    } else {
+      turnOn = !row.classList.contains("is-selected");
+      setSel(row, turnOn);
+    }
+    if (e.shiftKey && lastClicked !== null) {
+      const [a, b] = [Math.min(lastClicked, idx), Math.max(lastClicked, idx)];
+      for (let i = a; i <= b; i++) setSel(rows[i], turnOn);
+      // stop the browser text-selecting the whole range
+      window.getSelection && window.getSelection().removeAllRanges();
+    }
+    lastClicked = idx;
+    refreshBulkBar();
+  });
+});
+
+function selectAllOnPage(on) {
+  rows.forEach(r => setSel(r, on));
+  const all = document.getElementById("cb-all");
+  if (all) all.checked = on;
+  lastClicked = null;
+  refreshBulkBar();
+}
+
+/* ---------- actions ---------- */
+async function acceptSelected() {
+  const ids = Array.from(document.querySelectorAll(".rd-row.is-selected"))
+                   .map(r => parseInt(r.dataset.id));
+  if (!ids.length) return;
+  const btn = document.getElementById("btn-accept");
+  btn.disabled = true;
+  btn.textContent = "Saving " + ids.length + "…";
+  const res = await postJSON("/api/review/dates/accept", { ids });
+  if (res.ok) {
+    document.querySelectorAll(".rd-row.is-selected").forEach(r => {
+      r.classList.add("is-reviewed");
+      r.classList.remove("is-selected");
+      r.querySelector(".row-cb").checked = false;
+      r.querySelector(".rd-flag").textContent = "✓";
+    });
+    document.getElementById("hdr-done").textContent = res.review.dates_done;
+    btn.textContent = "✓ Accepted " + res.accepted;
+    setTimeout(() => { btn.textContent = "✓ Accept proposed dates for selected"; }, 1600);
+  } else {
+    alert(res.error || "Failed to save.");
+    btn.textContent = "✓ Accept proposed dates for selected";
+  }
+  refreshBulkBar();
+}
+
+async function saveDate(id, btn) {
+  const row = btn.closest("tr");
+  const date = row.querySelector(".date-input").value;
+  if (!date) { alert("Pick a date first."); return; }
+  const res = await postJSON("/api/review/date", { id, date });
+  row.classList.add("is-reviewed");
+  row.querySelector(".rd-flag").textContent = "✓";
+  if (res.review) document.getElementById("hdr-done").textContent = res.review.dates_done;
+  btn.textContent = "Saved ✓";
+  setTimeout(() => { btn.textContent = "Save"; }, 1600);
+}
+</script>
+</body>
+</html>
