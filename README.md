@@ -22,6 +22,19 @@ the app) and re-run the step to continue where it left off.
 
 ---
 
+<img width="2660" height="1096" alt="Objectif Resolve Screen0" src="https://github.com/user-attachments/assets/0512e7f6-75a5-4e2f-a0fc-cc49c080c9e0" />
+
+---
+
+<img width="2168" height="1884" alt="Objectif Resolve Screen1" src="https://github.com/user-attachments/assets/ecf4a458-235a-49c3-8893-594773d3a7ee" />
+
+---
+
+<img width="1558" height="1764" alt="Objectif Resolve Screen3" src="https://github.com/user-attachments/assets/883f53ff-ac70-4e28-8cd3-33b27ad96ba7" />
+
+---
+
+
 ## 1. Install Python
 
 If you don't already have it: download and install Python 3.11+ from
